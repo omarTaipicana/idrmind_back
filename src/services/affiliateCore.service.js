@@ -3,14 +3,12 @@ const {defaults}=require('./affiliateSettings.service');
 const jwt = require('jsonwebtoken');
 const { QueryTypes } = require('sequelize');
 const db = require('../utils/connection');
-const { isSuperAdmin } = require('../utils/sessionSecurity');
 const fail = (message,status=409) => {throw Object.assign(new Error(message),{status});};
 const uuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value));
 function cents(value){const n=Number(value);if(!Number.isFinite(n)||n<0||Math.round(n*100)>1e12)fail('Importe inválido.',400);return Math.round(n*100);}
 const int = value => Number(value||0);
 const month = (date=new Date()) => new Date(new Date(date).getTime()-5*3600000).toISOString().slice(0,7);
 const names = ['Director comercial','Líder comercial','Asesor comercial','Promotor comercial'];
-const adminUser = user => isSuperAdmin(user)||['administrador','admin','administrator'].includes(String(user?.role||'').toLowerCase());
 const query = (sql,replacements={},transaction) => db.query(sql,{replacements,type:QueryTypes.SELECT,transaction});
 const one = async(sql,r={},t) => (await query(sql,r,t))[0]||null;
 const exec = (sql,r={},transaction) => db.query(sql,{replacements:r,transaction});
@@ -47,4 +45,4 @@ function validateConfig(cfg){
  if(cfg.directRates[0]>cfg.directRates[1]||cfg.directRates[1]>cfg.directRates[2]||cfg.revenueGoals[0]>=cfg.revenueGoals[1]||cfg.recruitGoals.some(v=>!Number.isInteger(v))||cfg.recruitGoals[3]!==0)fail('Revisa categorías y metas.',400);
  if(!Number.isFinite(cfg.minimumPayout)||cfg.minimumPayout<0||!String(cfg.termsVersion||'').trim())fail('Mínimo o versión de condiciones inválidos.',400);
 }
-module.exports={db,query,one,exec,atomic,lock,settings,audit,profile,metrics,canRecruit,chain,referral,bindReferral,cents,int,month,names,adminUser,uuid,fail,validateConfig,randomCode:()=>crypto.randomBytes(6).toString('hex').toUpperCase()};
+module.exports={db,query,one,exec,atomic,lock,settings,audit,profile,metrics,canRecruit,chain,referral,bindReferral,cents,int,month,names,uuid,fail,validateConfig,randomCode:()=>crypto.randomBytes(6).toString('hex').toUpperCase()};

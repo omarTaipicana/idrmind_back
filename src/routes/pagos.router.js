@@ -1,4 +1,5 @@
-const requirePaymentAdmin = require("../utils/requirePsychometricAdmin");
+const {paymentAccess} = require('../security/paymentAccess');
+const {paymentUpdateFields}=require("../security/paymentUpdateFields");
 const {
   getAll,
   getDashboardPagos,
@@ -36,7 +37,7 @@ const pagosRouter =
 
 pagosRouter
   .route("/pagos")
-  .get(getAll)
+  .get(verifyJWT, paymentAccess("payments.read"), getAll)
   .post(
     upload.upload.single(
       "imagePago"
@@ -51,7 +52,7 @@ pagosRouter
 
 pagosRouter
   .route("/pagos_dashboard")
-  .get(getDashboardPagos);
+  .get(verifyJWT, paymentAccess("payments.read"), getDashboardPagos);
 
 /* =========================================
    VALIDAR PAGO POR CÉDULA / CURSO
@@ -110,11 +111,11 @@ pagosRouter
 
 pagosRouter
   .route("/pagos/:id")
-  .get(getOne)
-  .delete(verifyJWT, requirePaymentAdmin, remove)
+  .get(verifyJWT, paymentAccess("payments.read"), getOne)
+  .delete(verifyJWT, paymentAccess("payments.delete"), remove)
   .put(
     verifyJWT,
-    requirePaymentAdmin,
+    paymentAccess("payments.update"), paymentUpdateFields,
     update
   );
 
@@ -128,7 +129,7 @@ pagosRouter
   )
   .post(
     verifyJWT,
-    requirePaymentAdmin,
+    paymentAccess("payments.issue_certificate"),
     certificado
   );
 
@@ -143,7 +144,7 @@ pagosRouter
   )
   .post(
     verifyJWT,
-    requirePaymentAdmin,
+    paymentAccess("payments.issue_diagnosis"),
     generatePsychometricResult
   );
 

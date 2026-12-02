@@ -4,8 +4,8 @@ function canAccess(user) {
   if (!user) return false;
   if (isSuperAdmin(user)) return true;
   const roles = (process.env.PSYCHOMETRIC_DASHBOARD_ROLES || DEFAULT_ROLES)
-    .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-  return roles.includes(String(user.role || '').trim().toLowerCase());
+    .split(',').map(value => value.trim().toLowerCase().replace(/[-_ ]/g, "")).filter(Boolean);
+  return roles.includes(String(user.role || '').trim().toLowerCase().replace(/[-_ ]/g, ""));
 }
 function requirePsychometricAdmin(req, res, next) {
   if (!req.user) return res.sendStatus(401);

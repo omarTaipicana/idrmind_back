@@ -1,3 +1,4 @@
+const { paymentAccess: requirePermission } = require('../security/paymentAccess');
 const {
   getAll,
   getPublicByEmpresa,
@@ -37,10 +38,12 @@ empresaSeccionRouter
   .route("/empresa-secciones")
   .get(
     verifyJWT,
+    requirePermission("organizations.read"),
     getAll
   )
   .post(
     verifyJWT,
+    requirePermission("organizations.manage"),
     create
   );
 
@@ -50,14 +53,17 @@ empresaSeccionRouter
   )
   .get(
     verifyJWT,
+    requirePermission("organizations.read"),
     getOne
   )
   .delete(
     verifyJWT,
+    requirePermission("organizations.manage"),
     remove
   )
   .put(
     verifyJWT,
+    requirePermission("organizations.manage"),
     update
   );
 

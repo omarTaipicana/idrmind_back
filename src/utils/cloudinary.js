@@ -1,3 +1,4 @@
+const { blockExternal } = require("./environment");
 const cloudinary = require("cloudinary").v2;
 const fs = require('fs');
 const path = require('path');
@@ -16,6 +17,7 @@ const folder = "fer_app";
 const uploadToCloudinary = async(file) => {
 	const { path: filePath, filename } = file
     
+    blockExternal("Cloudinary");
     try {
         const filePathOnCloudinary = folder + "/" + path.parse(filename).name;
         const result = await cloudinary.uploader.upload( 
@@ -32,6 +34,7 @@ const uploadToCloudinary = async(file) => {
 }
 
 const deleteFromCloudinary = async(url) => {
+    blockExternal("Cloudinary");
     try {
         const imageName = url.split(folder)[1];
         const publicId = folder+imageName.split('.')[0];

@@ -3,7 +3,7 @@
 // - MOCK (desarrollo local)
 // - UBUNTU (producción, firma real en el futuro)
 
-const mode = process.env.FIRMA_MODE || "mock";
+const mode = require("./environment").isLocal() ? "mock" : process.env.FIRMA_MODE || "mock";
 
 let impl;
 

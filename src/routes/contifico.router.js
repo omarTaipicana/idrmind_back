@@ -1,3 +1,6 @@
+const verifyJWT = require('../utils/verifyJWT');
+const { paymentAccess: permissionAccess } = require('../security/paymentAccess');
+const { isSuperAdmin } = require('../utils/sessionSecurity');
 
 const express = require("express");
 const {getPaymentTax,invoiceTaxFields}=require("../utils/contifico.paymentTax");
@@ -7,6 +10,7 @@ const User = require("../models/User");
 const Course = require("../models/Course");
 
 const axios = require("axios");
+const { guardAxios } = require("../utils/environment");
 
 const { sendEmail } = require("../utils/sendEmail");
 
@@ -33,6 +37,7 @@ const contifico = axios.create({
     timeout: 20000,
 });
 
+guardAxios(contifico, "Contífico");
 const contificoV2 = axios.create({
     baseURL: "https://api.contifico.com/sistema/api/v2",
     headers: {
@@ -42,14 +47,32 @@ const contificoV2 = axios.create({
 });
 
 
+guardAxios(contificoV2, "Contífico");
 const contificoRouter = express.Router();
+const readBilling = permissionAccess("billing.read");
+const manageBilling = permissionAccess("billing.manage");
+
+contificoRouter.use(["/contifico", "/test-contifico"], verifyJWT, (req, res, next) => {
+    const permission = req.method === "GET" || req.method === "HEAD" ? readBilling : manageBilling;
+    return permission(req, res, next);
+});
+
+function providerError(res, error) {
+    console.error("Contífico: operación fallida", error.response?.status || error.name);
+    return res.status(500).json({ ok: false, error: "No se pudo completar la operación de facturación." });
+}
+
+function requirePrincipal(req, res, next) {
+    if (!isSuperAdmin(req.user)) return res.sendStatus(403);
+    return next();
+}
 
 contificoRouter.get("/test-contifico", async (req, res) => {
     try {
         const data = await contificoPing();
         res.json({ ok: true, total: data.length });
     } catch (error) {
-        res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -63,7 +86,7 @@ contificoRouter.get("/contifico/persona", async (req, res) => {
         const data = await contificoBuscarPersonaPorIdentificacion(identificacion);
         res.json({ ok: true, data });
     } catch (error) {
-        res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -72,11 +95,7 @@ contificoRouter.post("/contifico/persona", async (req, res) => {
         const data = await contificoCrearPersonaCliente(req.body);
         res.json({ ok: true, data });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        res.status(500).json({
-            ok: false,
-            error: error.response?.data || error.message,
-        });
+        return providerError(res, error);
     }
 });
 
@@ -85,8 +104,7 @@ contificoRouter.post("/contifico/persona/buscar-o-crear", async (req, res) => {
         const data = await contificoBuscarOCrearPersona(req.body);
         res.json({ ok: true, data });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -102,8 +120,7 @@ contificoRouter.get("/contifico/producto", async (req, res) => {
         const data = await contificoBuscarProductoPorCodigo(codigo);
         res.json({ ok: true, data });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -113,8 +130,7 @@ contificoRouter.get("/contifico/productos", async (req, res) => {
         const data = await contificoListarProductos();
         res.json({ ok: true, data });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -126,11 +142,7 @@ contificoRouter.get("/contifico/producto/:id", async (req, res) => {
 
         res.json({ ok: true, data });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        res.status(500).json({
-            ok: false,
-            error: error.response?.data || error.message,
-        });
+        return providerError(res, error);
     }
 });
 
@@ -140,7 +152,7 @@ contificoRouter.get("/contifico/categorias", async (req, res) => {
         const { data } = await contifico.get("/categoria/");
         res.json({ ok: true, count: Array.isArray(data) ? data.length : null, data });
     } catch (e) {
-        res.status(500).json({ ok: false, error: e.response?.data || e.message });
+        return providerError(res, e);
     }
 });
 
@@ -149,7 +161,7 @@ contificoRouter.get("/contifico/bodegas", async (req, res) => {
         const { data } = await contifico.get("/bodega/");
         res.json({ ok: true, count: Array.isArray(data) ? data.length : null, data });
     } catch (e) {
-        res.status(500).json({ ok: false, error: e.response?.data || e.message });
+        return providerError(res, e);
     }
 });
 
@@ -172,13 +184,12 @@ contificoRouter.get("/contifico/productos_paged", async (req, res) => {
             data,
         });
     } catch (e) {
-        console.error(e.response?.data || e.message);
-        res.status(500).json({ ok: false, error: e.response?.data || e.message });
+        return providerError(res, e);
     }
 });
 
 
-contificoRouter.post("/contifico/factura/prueba", express.json(), async (req, res) => {
+contificoRouter.post("/contifico/factura/prueba", requirePrincipal, express.json(), async (req, res) => {
     try {
         const { pagoId, documento } = req.body || {};
         if (!pagoId || !documento) {
@@ -196,6 +207,8 @@ contificoRouter.post("/contifico/factura/prueba", express.json(), async (req, re
         });
 
         if (!pago) return res.status(404).json({ ok: false, error: "Pago no encontrado" });
+
+        if (!pago.verificado) return res.status(400).json({ ok: false, error: "El pago aún no está verificado" });
 
         const ins = pago.inscripcion;
         const user = ins?.user;
@@ -258,8 +271,7 @@ contificoRouter.post("/contifico/factura/prueba", express.json(), async (req, re
 
         return res.json({ ok: true, data: doc });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        return res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -288,8 +300,7 @@ contificoRouter.get("/contifico/factura/siguiente-documento", async (req, res) =
 
         return res.json({ ok: true, max, siguiente, documento });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        return res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -298,8 +309,7 @@ contificoRouter.get("/contifico/documento/:id", async (req, res) => {
         const data = await contificoGetDocumentoById(req.params.id);
         res.json({ ok: true, data });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -417,7 +427,7 @@ contificoRouter.post("/contifico/factura/sync", express.json(), async (req, res)
                     console.log("✅ Email factura enviado:", doc.documento);
 
                 } catch (mailError) {
-                    console.error("❌ Error enviando email factura:", mailError);
+                    console.error("No se pudo enviar el correo de facturación", mailError.name);
                 }
             }
         }
@@ -431,8 +441,7 @@ contificoRouter.post("/contifico/factura/sync", express.json(), async (req, res)
             url_xml: doc.url_xml,
         });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        return res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -460,8 +469,7 @@ contificoRouter.get("/contifico/factura/estado/:pagoId", async (req, res) => {
 
         return res.json({ ok: true, data: pago });
     } catch (error) {
-        console.error(error.message);
-        return res.status(500).json({ ok: false, error: error.message });
+        return providerError(res, error);
     }
 });
 
@@ -479,6 +487,7 @@ contificoRouter.post("/contifico/factura/emitir", express.json(), async (req, re
         });
         if (!pago) return res.status(404).json({ ok: false, error: "Pago no encontrado" });
 
+        if (!pago.verificado) return res.status(400).json({ok:false,error:"El pago aún no está verificado"});
         // ✅ anti-duplicado
         if (pago.contificoDocumentoId) {
             return res.status(400).json({
@@ -539,8 +548,7 @@ contificoRouter.post("/contifico/factura/emitir", express.json(), async (req, re
 
         return res.json({ ok: true, data: doc });
     } catch (error) {
-        console.error(error.response?.data || error.message);
-        return res.status(500).json({ ok: false, error: error.response?.data || error.message });
+        return providerError(res, error);
     }
 });
 
@@ -678,10 +686,7 @@ contificoRouter.post("/contifico/factura/emitir-manual", async (req, res) => {
             await contificoEnviarDocumentoAlSRI(doc.id);
             console.log("🚀 Documento enviado al SRI:", doc.documento);
         } catch (sriError) {
-            console.error(
-                "❌ Error enviando al SRI:",
-                sriError.response?.data || sriError.message
-            );
+            console.error("No se pudo enviar el documento al SRI", sriError.response?.status || sriError.name);
         }
 
         return res.json({
@@ -715,12 +720,7 @@ contificoRouter.post("/contifico/factura/emitir-manual", async (req, res) => {
             });
         }
 
-        console.error("❌ Error Contífico:", err || error.message);
-
-        return res.status(500).json({
-            ok: false,
-            error: err || error.message,
-        });
+        return providerError(res, error);
     }
 });
 

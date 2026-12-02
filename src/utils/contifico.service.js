@@ -1,5 +1,6 @@
 const {splitVat}=require('../services/affiliateSettings.service');
 const axios = require("axios");
+const { guardAxios } = require("./environment");
 
 
 const contifico = axios.create({
@@ -18,6 +19,8 @@ const contificoV2 = axios.create({
     timeout: 20000,
 });
 
+guardAxios(contifico, "Contífico");
+guardAxios(contificoV2, "Contífico");
 // helper: fecha dd/mm/yyyy
 function formatDateDMY(date = new Date()) {
 

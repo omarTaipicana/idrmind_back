@@ -576,7 +576,7 @@ const create = catchError(async (req, res) => {
 
 
   const io = req.app.get("io");
-  if (io) io.emit("inscripcionCreada", { inscripcion, user, course });
+  if (io) io.emit("inscripcionCreada");
 
   return res.status(201).json({ inscripcion, user, course });
 });
@@ -612,7 +612,7 @@ const update = catchError(async (req, res) => {
 
   // Emitir evento a todos los clientes conectados
   const io = req.app.get("io");
-  if (io) io.emit("inscripcionActualizada", inscripcionActualizada);
+  if (io) io.emit("inscripcionActualizada");
 
   return res.json(inscripcionActualizada);
 });

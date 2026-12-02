@@ -744,7 +744,8 @@ const getAll = catchError(async (req, res) => {
   let moodleUserMap = {};
   let moodleUserIds = [];
 
-  if (emails.length) {
+  const moodleAvailable = !sequelizeM.disabled;
+  if (moodleAvailable && emails.length) {
     const [
       moodleUsersRes,
     ] =
@@ -1503,17 +1504,15 @@ const getAll = catchError(async (req, res) => {
              MOODLE
           =========================== */
 
-          notaFinal,
-
-          tiempoActividadSegundos,
-          tiempoActividadMinutos,
-          tiempoActividadCurso,
-
-          tiempoZoomMinutos,
-          tiempoZoomCurso,
-
-          tiempoTotalMinutos,
-          tiempoTotalCurso,
+          moodleAvailable,
+          notaFinal: moodleAvailable ? notaFinal : null,
+          tiempoActividadSegundos: moodleAvailable ? tiempoActividadSegundos : null,
+          tiempoActividadMinutos: moodleAvailable ? tiempoActividadMinutos : null,
+          tiempoActividadCurso: moodleAvailable ? tiempoActividadCurso : null,
+          tiempoZoomMinutos: moodleAvailable ? tiempoZoomMinutos : null,
+          tiempoZoomCurso: moodleAvailable ? tiempoZoomCurso : null,
+          tiempoTotalMinutos: moodleAvailable ? tiempoTotalMinutos : null,
+          tiempoTotalCurso: moodleAvailable ? tiempoTotalCurso : null,
 
           /* ===========================
              CERTIFICADOS
@@ -2072,11 +2071,7 @@ const create = catchError(async (req, res) => {
       confirmacion === 1 ||
       confirmacion === "1",
 
-    verificado:
-      verificado === true ||
-      verificado === "true" ||
-      verificado === 1 ||
-      verificado === "1",
+    verificado: false,
 
     distintivo:
       tipoPagoFinal === "curso" &&
@@ -2096,17 +2091,12 @@ const create = catchError(async (req, res) => {
         moneda === "1"
       ),
 
-    entregado:
-      entregado === true ||
-      entregado === "true" ||
-      entregado === 1 ||
-      entregado === "1",
+    entregado: false,
 
     observacion:
       observacion || null,
 
-    usuarioEdicion:
-      usuarioEdicion || null,
+    usuarioEdicion: null,
 
     pagoUrl: url,
   });
@@ -2404,7 +2394,7 @@ const create = catchError(async (req, res) => {
   const io = req.app.get("io");
 
   if (io) {
-    io.emit("pagoCreado", result);
+    io.emit("pagoCreado");
   }
 
   return res.status(201).json({
@@ -2854,10 +2844,7 @@ const update = catchError(async (req, res) => {
     req.app.get("io");
 
   if (io) {
-    io.emit(
-      "pagoActualizado",
-      pagoActualizado
-    );
+    io.emit("pagoActualizado");
   }
 
   /* =========================================================
@@ -3078,7 +3065,7 @@ const certificado = catchError(async (req, res) => {
     });
 
     const io = req.app.get("io");
-    if (io) io.emit("pagoActualizado", pago);
+    if (io) io.emit("pagoActualizado");
 
     return res.status(200).json({
       message:
@@ -3876,10 +3863,7 @@ const createPsychometricPayment =
       req.app.get("io");
 
     if (io) {
-      io.emit(
-        "pagoCreado",
-        payment
-      );
+      io.emit("pagoCreado");
     }
 
     /* =========================================
@@ -4224,21 +4208,7 @@ const generatePsychometricResult =
       req.app.get("io");
 
     if (io) {
-      io.emit(
-        "resultadoPsicometricoGenerado",
-        {
-          evaluationId:
-            evaluation.id,
-
-          pagoId:
-            pago.id,
-
-          emailSent,
-
-          resultadoEmailEnvios:
-            totalEnvios,
-        }
-      );
+      io.emit("resultadoPsicometricoGenerado");
     }
 
     /* =========================================

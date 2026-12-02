@@ -1,3 +1,4 @@
+const {paymentAccess: permissionAccess} = require('../security/paymentAccess');
 const express = require("express");
 
 /* =========================================================
@@ -183,6 +184,7 @@ psychometricRouter
   )
   .get(
     verifyJWT,
+    permissionAccess("psychometric.read"),
     getAllResults
   );
 
@@ -192,6 +194,7 @@ psychometricRouter
   )
   .get(
     verifyJWT,
+    permissionAccess("psychometric.read"),
     getUserHistory
   );
 
@@ -205,6 +208,7 @@ psychometricRouter
   )
   .get(
     verifyJWT,
+    permissionAccess("psychometric.read"),
     previewPsychometricResultPdf
   );
 
@@ -218,6 +222,7 @@ psychometricRouter
   )
   .get(
     verifyJWT,
+    permissionAccess("psychometric.read"),
     getPsychometricResultPdfAdmin
   );
 
@@ -231,6 +236,7 @@ psychometricRouter
   )
   .get(
     verifyJWT,
+    permissionAccess("psychometric.read"),
     getIndividualResult
   );
 

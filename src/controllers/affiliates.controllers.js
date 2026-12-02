@@ -4,9 +4,9 @@ const C=require('../services/affiliateCore.service');
 const F=require('../services/affiliateFinance.service');
 const {prepareSettings}=require('../services/affiliateSettings.service');
 const User=require('../models/User');
+const {hasEffectivePermission}=require('../security/paymentAccess');
 const wrap=fn=>async(req,res,next)=>{try{await fn(req,res);}catch(e){if(e.status)return res.status(e.status).json({message:e.message});if(e.name==='SequelizeUniqueConstraintError')return res.status(409).json({message:'La operación o documento ya está registrado.'});next(e);}};
 exports.wrap=wrap;
-exports.admin=(req,res,next)=>C.adminUser(req.user)?next():res.status(403).json({message:'Administración de afiliados requerida.'});
 exports.referral=wrap(async(req,res)=>res.json(await C.referral(req.body.code)));
 exports.invitation=wrap(async(req,res)=>{
  const p=await C.one("SELECT id,depth,status FROM affiliate_profiles WHERE code=:code",{code:String(req.params.code).toUpperCase()});
@@ -159,7 +159,7 @@ exports.upload=wrap(async(req,res)=>{
  if(!req.file)C.fail('Adjunta un archivo PDF, XML, JPG o PNG.',400);
  try{
  const purpose=req.body.purpose;if(!['factura','devolucion','liquidacion','retencion'].includes(purpose))C.fail('Tipo de documento inválido.',400);
- if(purpose!=='factura'&&!C.adminUser(req.user))C.fail('Permiso administrativo requerido.',403);
+ if(purpose!=='factura'&&!await hasEffectivePermission(req.user, 'affiliates.manage'))C.fail('Permiso administrativo requerido.',403);
  const header=fs.readFileSync(req.file.path).subarray(0,1000);
  const mime=req.file.mimetype,valid=mime==='application/pdf'?header.subarray(0,5).toString()==='%PDF-':mime==='image/png'?header.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):mime==='image/jpeg'?header[0]===255&&header[1]===216:['application/xml','text/xml'].includes(mime)?/<(?:\w+:)?(?:factura|autorizacion|comprobanteRetencion|comprobante)\b/.test(header.toString()):false;
  if(!valid)C.fail('Contenido del archivo no corresponde a un documento admitido.',400);
@@ -168,8 +168,9 @@ exports.upload=wrap(async(req,res)=>{
 });
 exports.file=wrap(async(req,res)=>{
  const file=await C.one('SELECT * FROM affiliate_files WHERE id=:id',{id:req.params.id});if(!file)C.fail('Archivo no encontrado.',404);
- let allowed=file.owner_id===req.user.id||C.adminUser(req.user);
+ let allowed=file.owner_id===req.user.id;
  if(!allowed)allowed=!!await C.one('SELECT p.id FROM affiliate_payouts p JOIN affiliate_profiles a ON a.id=p.affiliate_id WHERE a.user_id=:user AND (p.proof_id=:file OR p.retention_proof_id=:file)',{user:req.user.id,file:file.id});
+ if(!allowed)allowed=await hasEffectivePermission(req.user, 'affiliates.read');
  if(!allowed)C.fail('Archivo no autorizado.',403);
  res.set('Cache-Control','private, no-store');res.type(file.mime);res.download(path.join(__dirname,'../../private_storage/affiliate_documents',file.filename),file.original_name);
 });

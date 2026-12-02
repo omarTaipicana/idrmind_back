@@ -1,8 +1,6 @@
 const Coupon = require('../models/BenefitCoupon');
 const Redemption = require('../models/BenefitCouponRedemption');
-const User = require('../models/User');
 const db = require('../utils/connection');
-const { isSuperAdmin } = require('../utils/sessionSecurity');
 const { legacyTypes, effectiveType, configurationError } = require('../utils/couponRules');
 const { validateTargets, options } = require('../services/couponOptions.service');
 const fields = ['nombre','tipo','objetivoId','empresaId','descuentoTipo','descuentoValor','maxUsos','vigenteDesde','venceAt','incluyeResultados','activo','servicio','certificadosPermitidos','beneficiarios','maxPorPersona'];
@@ -38,14 +36,6 @@ function prepare(source, allowLegacy = false) {
   }
   return payload;
 }
-exports.admin = async(req,res,next) => {
-  try {
-    if (!req.user?.id) return res.status(401).json({message:'Autenticación requerida.'});
-    const user = await User.findByPk(req.user.id);
-    if (!user || !isSuperAdmin(user)) return res.status(403).json({message:'Acceso exclusivo para Superadmin.'});
-    next();
-  } catch(error) { next(error); }
-};
 exports.options = async(req,res) => { try {res.json(await options(req.query));} catch(error) {handle(res,error);} };
 exports.list = async(req,res) => { try {res.json(await Coupon.findAll({order:[['createdAt','DESC']],limit:500}));} catch(error) {handle(res,error);} };
 exports.create = async(req,res) => {

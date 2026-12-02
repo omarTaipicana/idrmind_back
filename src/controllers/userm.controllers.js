@@ -2,6 +2,7 @@
 const sequelizeM = require('../utils/connectionM');
 
 const getAllUserM = async (req, res) => {
+  if (sequelizeM.disabled) return res.status(503).json({ error: "Aula virtual no disponible", moodleAvailable: false });
   try {
     // 1. Obtener usuarios activos (solo campos necesarios)
     const [users] = await sequelizeM.query(`
@@ -87,6 +88,7 @@ const getAllUserM = async (req, res) => {
 };
 
 const getUserByUsernameM = async (req, res) => {
+  if (sequelizeM.disabled) return res.status(503).json({ error: "Aula virtual no disponible", moodleAvailable: false });
   try {
     const { username } = req.params;
 

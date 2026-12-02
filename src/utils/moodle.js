@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { blockExternal } = require("./environment");
 
 const MOODLE_URL = process.env.MOODLE_URL;
 const MOODLE_TOKEN = process.env.MOODLE_TOKEN;
@@ -7,6 +8,7 @@ const MOODLE_TOKEN = process.env.MOODLE_TOKEN;
  * Obtiene usuario por username (cedula)
  */
 async function getMoodleUserByUsername(username) {
+  blockExternal("Moodle API");
   try {
     const resp = await axios.get(`${MOODLE_URL}/webservice/rest/server.php`, {
       params: {
@@ -34,6 +36,7 @@ async function crearUsuarioMoodle({ cedula, nombres, apellidos, email }) {
   let usuario = await getMoodleUserByUsername(cedula);
   if (usuario) return usuario;
 
+  blockExternal("Moodle API");
   try {
     const resp = await axios.post(`${MOODLE_URL}/webservice/rest/server.php`, null, {
       params: {
@@ -65,6 +68,7 @@ async function crearUsuarioMoodle({ cedula, nombres, apellidos, email }) {
  * Obtiene el ID numérico de un curso por su shortname
  */
 async function getMoodleCourseId(shortname) {
+  blockExternal("Moodle API");
   try {
     const resp = await axios.get(`${MOODLE_URL}/webservice/rest/server.php`, {
       params: {
@@ -95,6 +99,7 @@ async function inscribirUsuarioCurso({ userId, courseShortname }) {
     return null;
   }
 
+  blockExternal("Moodle API");
   try {
     const resp = await axios.post(`${MOODLE_URL}/webservice/rest/server.php`, null, {
       params: {

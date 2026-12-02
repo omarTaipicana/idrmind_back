@@ -59,7 +59,7 @@ const getAll = catchError(async (req, res) => {
     } = req.query;
 
     // --- 1. Usuarios locales
-    const users = await User.findAll({ raw: true });
+    const users = await User.findAll({ raw: true, attributes: { exclude: ["password"] } });
     if (!users || users.length === 0) {
       return res.json({
         total: 0,
@@ -78,7 +78,7 @@ const getAll = catchError(async (req, res) => {
     let moodleUsers = [];
     let moodleUserMap = {};
     let moodleUserIds = [];
-    if (emails.length) {
+    if (emails.length && !sequelizeM.disabled) {
       const [moodleUsersRes] = await sequelizeM.query(
         `
         SELECT id, LOWER(email) as email, lastaccess
@@ -620,7 +620,8 @@ const getOne = catchError(async (req, res) => {
     const email = user.email;
 
     // ========================== MOODLE ==========================
-    const [moodleUsers] = await sequelizeM.query(
+    const moodleAvailable = !sequelizeM.disabled;
+    const [moodleUsers] = moodleAvailable ? await sequelizeM.query(
       `
       SELECT id, email
       FROM mdl_user
@@ -628,7 +629,7 @@ const getOne = catchError(async (req, res) => {
         AND email = ?
     `,
       { replacements: [email] }
-    );
+    ) : [[]];
 
     let moodleUserId = moodleUsers.length > 0 ? moodleUsers[0].id : null;
 
@@ -787,7 +788,8 @@ const getOne = catchError(async (req, res) => {
       };
     });
 
-    res.json({ ...user, courses: coursesWithData, isSuperAdmin: isSuperAdmin(user) });
+    const { password, ...safeUser } = user;
+    res.json({ ...safeUser, courses: coursesWithData, moodleAvailable, isSuperAdmin: isSuperAdmin(user) });
   } catch (error) {
     console.error("Error en getOne:", error);
     res.status(500).json({ error: "Error al obtener los datos." });
@@ -796,24 +798,25 @@ const getOne = catchError(async (req, res) => {
 
 const remove = catchError(async (req, res) => {
   const { id } = req.params;
-
-  const result = await User.findByPk(id);
-  if (!result) {
-    return res.status(404).json({
-      status: "error",
-      message: "Usuario no encontrado",
+  const outcome = await sequelize.transaction(async transaction => {
+    const user = await User.findByPk(id, {
+      attributes: { exclude: ["password"] },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
     });
-  }
+    if (!user) return { status: 404, message: "Usuario no encontrado" };
+    if (isSuperAdmin(user)) return { status: 403, message: "Cuenta principal protegida" };
 
-  await User.destroy({ where: { id } });
+    await user.destroy({ transaction });
+    return { status: 200, message: "Usuario eliminado correctamente", result: user };
+  });
 
-  return res.status(200).json({
-    status: "success",
-    message: "Usuario eliminado correctamente",
-    result, // 👈 devuelve el registro que eliminaste
+  return res.status(outcome.status).json({
+    status: outcome.status === 200 ? "success" : "error",
+    message: outcome.message,
+    ...(outcome.result && { result: outcome.result }),
   });
 });
-
 
 const update = catchError(async (req, res) => {
   const {
@@ -998,7 +1001,7 @@ const update = catchError(async (req, res) => {
 const login = catchError(async (req, res) => {
   const { email, password } = req.body;
   const user = await User.findOne({ where: { email: email } });
-  if (!user) return res.status(401).json({ message: "Usuario Incorrecto" });
+  if (!user || !user.password || typeof password !== "string") return res.status(401).json({ message: "Credenciales incorrectas" });
   const isValid = await bcrypt.compare(password, user.password);
   if (!isValid)
     return res.status(401).json({ message: "Contraseña Incorrecta" });
@@ -1054,6 +1057,9 @@ const getLoggedUser = catchError(async (req, res) => {
     const email = user.email;
 
     // ========================== MOODLE ==========================
+    const moodleAvailable = sequelizeM.disabled !== true;
+    let userCourses = [];
+    if (moodleAvailable) {
     const [moodleUsers] = await sequelizeM.query(
       `
       SELECT id, email
@@ -1066,7 +1072,6 @@ const getLoggedUser = catchError(async (req, res) => {
 
     let moodleUserId = moodleUsers.length > 0 ? moodleUsers[0].id : null;
 
-    let userCourses = [];
     if (moodleUserId) {
       // Cursos inscritos
       const [enrolments] = await sequelizeM.query(
@@ -1344,6 +1349,8 @@ const getLoggedUser = catchError(async (req, res) => {
 
     }
 
+    } // Moodle habilitado
+
     // ========================== INSCRIPCIONES + PAGOS + CERTIFICADOS ==========================
     const inscripciones = await Inscripcion.findAll({
       raw: true,
@@ -1380,6 +1387,10 @@ const getLoggedUser = catchError(async (req, res) => {
     const certMap = certificateGroups(certificados);
 
     // Merge final
+    if (!moodleAvailable) {
+      const localCourses = await Course.findAll({raw:true});
+      userCourses = [...new Set(inscripciones.map(i=>i.curso))].map(curso=>({curso, fullname:localCourses.find(c=>c.sigla===curso)?.nombre || curso, grades:{}}));
+    }
     const coursesWithData = userCourses.map((course) => {
       const insc = inscripciones.find(
         (i) =>
@@ -1430,7 +1441,8 @@ const getLoggedUser = catchError(async (req, res) => {
       };
     });
 
-    res.json({ ...user, courses: coursesWithData, isSuperAdmin: isSuperAdmin(user) });
+    const { password, ...safeUser } = user;
+    res.json({ ...safeUser, courses: coursesWithData, moodleAvailable, isSuperAdmin: isSuperAdmin(user) });
   } catch (error) {
     console.error("Error en getLoggedUser:", error);
     res.status(500).json({ error: "Error al obtener los datos." });

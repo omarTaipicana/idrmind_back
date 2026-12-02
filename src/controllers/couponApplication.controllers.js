@@ -38,7 +38,7 @@ exports.issueCertificate = wrap(async (req, res) => {
   if (!r || !r.cubierto || r.servicio !== 'certificados') service.fail('No existe autorización completa para este certificado.', 403);
   const inscription = await Inscripcion.findByPk(r.inscripcionId);
   const owner = req.user?.id === r.userId;
-  if (!owner && !require('../utils/requirePsychometricAdmin').canAccess(req.user)) service.fail('Acceso no autorizado.',403);
+  if (!owner && !await require('../security/paymentAccess').hasEffectivePermission(req.user, 'coupons.issue_certificate')) service.fail('Acceso no autorizado.',403);
   const tipo = req.body.tipo || 'cert_emp';
   if (!r.seleccion.includes(tipo)) service.fail('El cupón no incluye este certificado.', 403);
   // MDT e internacional conservan su flujo de emisión/importación institucional.

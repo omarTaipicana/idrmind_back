@@ -1869,7 +1869,7 @@ const loadRemoteImage = async ({
 
   try {
     const response =
-      await fetch(
+      await (require("./environment").isLocal() ? (() => { throw new Error("Recurso remoto bloqueado en desarrollo"); }) : fetch)(
         url,
         {
           headers: {

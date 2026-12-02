@@ -1,6 +1,12 @@
 const nodemailer = require("nodemailer");
 
+const { isLocal } = require('./environment');
 const sendEmail = (options) => new Promise((resolve, reject) => {
+    if (isLocal()) {
+        // Sin SMTP ni datos personales en consola. La simulación no entrega códigos.
+        console.log('[LOCAL] correo simulado, no enviado');
+        return resolve({ message: 'Email simulated locally', simulated: true });
+    }
 
     const transporter = nodemailer.createTransport({
         host: "smtp.hostinger.com", // Servidor SMTP correcto
@@ -11,7 +17,7 @@ const sendEmail = (options) => new Promise((resolve, reject) => {
             pass: process.env.PASSWORD,   // contraseña del buzón de Hostinger
         },
         tls: {
-            rejectUnauthorized: false,
+            rejectUnauthorized: true,
         },
     });
 
@@ -30,3 +36,4 @@ const sendEmail = (options) => new Promise((resolve, reject) => {
 })
 
 module.exports = sendEmail;
+module.exports.sendEmail = sendEmail;

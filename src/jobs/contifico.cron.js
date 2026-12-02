@@ -36,6 +36,7 @@ async function descargarFacturaRide({ urlRide, documento }) {
 }
 
 const startContificoCron = () => {
+  if (require("../utils/environment").isLocal()) return;
   cron.schedule("*/2 * * * *", async () => {
     if (running) return;
     running = true;

@@ -9,7 +9,7 @@ module.exports = async (req, res, next) => {
     if (!decoded.sid) {
       // Migración opcional; por defecto se rechazan tokens sin sesión revocable.
       if (process.env.ALLOW_LEGACY_JWT !== 'true' || !decoded.user?.id) return res.sendStatus(401);
-      req.user = decoded.user; return next();
+      return res.sendStatus(401);
     }
     const verified = await validateSession(decoded);
     if (!verified) return res.status(401).json({ message: 'Sesión inactiva o revocada' });

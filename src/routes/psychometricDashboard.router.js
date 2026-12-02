@@ -1,3 +1,4 @@
+const {paymentAccess: permissionAccess} = require('../security/paymentAccess');
 const express = require(
   "express"
 );
@@ -36,11 +37,9 @@ const {
 const verifyJWT = require(
   "../utils/verifyJWT"
 );
-const requirePsychometricAdmin = require("../utils/requirePsychometricAdmin");
-router.use(verifyJWT, requirePsychometricAdmin);
 const { requestDeletion, confirmDeletion } = require("../controllers/psychometricDeletion.controllers");
-router.post("/participants/:evaluationId/delete-code", verifyJWT, requestDeletion);
-router.post("/participants/:evaluationId/confirm-delete", verifyJWT, confirmDeletion);
+router.post("/participants/:evaluationId/delete-code", verifyJWT, permissionAccess("psychometric.manage"), requestDeletion);
+router.post("/participants/:evaluationId/confirm-delete", verifyJWT, permissionAccess("psychometric.manage"), confirmDeletion);
 
 /* =========================================================
    RESUMEN GENERAL
@@ -53,7 +52,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardSummary
+  permissionAccess("psychometric.read"), getPsychometricDashboardSummary
 );
 
 /* =========================================================
@@ -67,7 +66,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardAnalytics
+  permissionAccess("psychometric.read"), getPsychometricDashboardAnalytics
 );
 
 /* =========================================================
@@ -81,7 +80,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardFilters
+  permissionAccess("psychometric.read"), getPsychometricDashboardFilters
 );
 
 /* =========================================================
@@ -95,7 +94,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardOrganizations
+  permissionAccess("psychometric.read"), getPsychometricDashboardOrganizations
 );
 
 /* =========================================================
@@ -114,7 +113,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardOrganizationPdfPreview
+  permissionAccess("psychometric.read"), getPsychometricDashboardOrganizationPdfPreview
 );
 
 /* =========================================================
@@ -128,7 +127,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardParticipants
+  permissionAccess("psychometric.read"), getPsychometricDashboardParticipants
 );
 
 /* =========================================================
@@ -148,7 +147,7 @@ router.put(
 
   verifyJWT,
 
-  updatePsychometricDashboardParticipantOrganization
+  permissionAccess("psychometric.manage"), updatePsychometricDashboardParticipantOrganization
 );
 
 /* =========================================================
@@ -163,7 +162,7 @@ router.get(
 
   verifyJWT,
 
-  getPsychometricDashboardParticipantDetail
+  permissionAccess("psychometric.read"), getPsychometricDashboardParticipantDetail
 );
 
 /* =========================================================

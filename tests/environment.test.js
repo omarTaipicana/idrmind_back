@@ -1,0 +1,12 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../src/utils/environment');
+process.env.APP_ENV='local';
+process.env.DATABASE_URL='postgres://u:p@127.0.0.1:5432/idrmind_dev';
+process.env.TOKEN_SECRET='x'.repeat(48);
+test('local válido y Moodle opcional',()=>{delete process.env.DATABASEM_URL; E.validateEnvironment(); assert.equal(process.env.FIRMA_MODE,'mock');});
+for(const url of ['postgres://u:p@76.13.103.98/idrmind_dev','postgres://u:p@localhost/idrmind_db','postgres://u:p@localhost/idrmind_dev?host=remote','postgres://u:p@localhost/idrmind_dev?sslmode=require']) test('rechaza '+url,()=>assert.throws(()=>E.validateDatabase(url,'DATABASE_URL','idrmind_dev')));
+test('bloquea integración y cliente axios simulado',async()=>{assert.throws(()=>E.blockExternal('SMTP'));let handler;E.guardAxios({interceptors:{request:{use(fn){handler=fn;}}}},'Contífico');assert.throws(()=>handler({}));});
+test('rechaza Moodle remoto',()=>{process.env.DATABASEM_URL='postgres://u:p@remote/idrmind_moodle_dev';assert.throws(()=>E.validateEnvironment());delete process.env.DATABASEM_URL;});
+test('rechaza URL pública remota',()=>{process.env.FRONTEND_URL='https://idrmind.com';assert.throws(()=>E.validateEnvironment());delete process.env.FRONTEND_URL;});
+test('producción requiere doble confirmación',()=>{process.env.APP_ENV='production';process.env.NODE_ENV='development';assert.throws(()=>E.validateEnvironment());process.env.NODE_ENV='production';process.env.DATABASEM_URL='postgres://u:p@remote/moodle';E.validateEnvironment();assert.doesNotThrow(()=>E.blockExternal('SMTP'));});

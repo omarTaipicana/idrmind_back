@@ -1,3 +1,4 @@
+const {paymentAccess: permissionAccess} = require('../security/paymentAccess');
 const express = require("express");
 
 const router =
@@ -22,25 +23,25 @@ const {
 router.get(
   "/organizations/:empresaId/pdf",
   verifyJWT,
-  getCompanyResultsPdfAdmin,
+  permissionAccess("psychometric.read"), getCompanyResultsPdfAdmin,
 );
 
 router.get(
   "/organizations/:empresaId/access",
   verifyJWT,
-  getCompanyAccessStatus,
+  permissionAccess("psychometric.read"), getCompanyAccessStatus,
 );
 
 router.post(
   "/organizations/:empresaId/access/send",
   verifyJWT,
-  sendCompanyAccessEmail,
+  permissionAccess("psychometric.manage"), sendCompanyAccessEmail,
 );
 
 router.patch(
   "/organizations/:empresaId/access",
   verifyJWT,
-  setCompanyAccessActive,
+  permissionAccess("psychometric.manage"), setCompanyAccessActive,
 );
 
 module.exports =

@@ -70,6 +70,7 @@ const psychometricRouter = require(
 );
 
 const router = express.Router();
+router.use(require("./rbacAdmin.router"));
 router.use(require("./affiliates.router"));
 router.use(require("./benefitCoupon.router"));
 
@@ -174,23 +175,6 @@ router.use(
   empresaSeccionRouter
 );
 
-/* =========================================
-   DASHBOARD PSICOMÉTRICO
-========================================= */
-
-router.use(
-  "/psychometric/dashboard",
-  psychometricDashboardRouter
-);
-
-
-
-
-
-/* =========================================================
-   NUEVOS IMPORTS
-========================================================= */
-
 const psychometricCompanyAccessRouter = require(
   "./psychometricCompanyAccess.router"
 );
@@ -234,5 +218,6 @@ router.use(
 ========================================= */
 
 router.use(require("./mdtImport.router"));
+router.use(require("./userDirectory.router"));
 
 module.exports = router;

@@ -1,4 +1,4 @@
-const {paymentAccess: permissionAccess} = require('../security/paymentAccess');
+const {hasEffectivePermission, paymentAccess: permissionAccess} = require('../security/paymentAccess');
 const express=require('express');
 const multer=require('multer');
 const path=require('path');
@@ -28,7 +28,15 @@ router.post('/affiliates/admin/profiles/:id',permissionAccess("affiliates.manage
 router.put('/affiliates/admin/settings',permissionAccess("affiliates.manage"),(req,res,next)=>require('../utils/sessionSecurity').isSuperAdmin(req.user)?next():res.sendStatus(403),c.config);
 router.post('/affiliates/admin/close',permissionAccess("affiliates.manage"),c.close);
 router.post('/affiliates/admin/payouts/:id/:action',permissionAccess("affiliates.manage"),c.payout);
-router.get('/affiliates/admin/refunds',permissionAccess("affiliates.read"),c.refundList);
-router.post('/affiliates/admin/payments/:id/refunds',permissionAccess("affiliates.manage"),c.requestRefund);
-router.post('/affiliates/admin/refunds/:id/:action',permissionAccess("affiliates.manage"),c.transitionRefund);
+router.get('/affiliates/admin/refunds', async (req,res,next) => {
+  try {
+    if (await hasEffectivePermission(req.user, 'affiliates.read') ||
+        await hasEffectivePermission(req.user, 'payments.refund')) return next();
+    return res.sendStatus(403);
+  } catch (error) {
+    return next(error);
+  }
+}, c.refundList);
+router.post('/affiliates/admin/payments/:id/refunds',permissionAccess("payments.refund"),c.requestRefund);
+router.post('/affiliates/admin/refunds/:id/:action',permissionAccess("payments.refund"),c.transitionRefund);
 module.exports=router;

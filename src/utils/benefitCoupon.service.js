@@ -91,15 +91,21 @@ async function apply(req, redeem) {
     if (q.previous) return summary(q.previous);
     const row = await Redemption.create({ couponId: q.c.id, userId: ctx.user.id, inscripcionId: ctx.inscription.id, evaluationId: ctx.evaluation?.id || null, referencia: ctx.referencia, servicio: ctx.servicio, seleccion: ctx.seleccion, precioOriginal: q.precioOriginal, montoDescontado: q.montoDescontado, saldoPendiente: q.saldoPendiente, cubierto: q.cubierto, couponSnapshot: { codigo: q.c.codigo, nombre: q.c.nombre, creadoPor: q.c.creadoPor, descuentoTipo: q.c.tipo === 'descuento' ? q.c.descuentoTipo : 'cortesia', descuentoValor: q.c.descuentoValor, alcance: ctx.servicio === 'resultados' ? 'individual' : 'certificados', empresaId: q.c.empresaId } }, { transaction });
     await q.c.increment('usos', { transaction });
-    if (q.cubierto && ctx.evaluation) await ctx.evaluation.update({ resultadoLiberado: true, resultadoGeneradoAt: ctx.evaluation.resultadoGeneradoAt || new Date() }, { transaction });
+    if (q.cubierto && ctx.evaluation) {
+      await ctx.evaluation.update({ resultadoLiberado: true, resultadoGeneradoAt: ctx.evaluation.resultadoGeneradoAt || new Date() }, { transaction });
+      await require('../services/auditLog.service').recordAudit({
+        module:'psychometric',entityId:ctx.evaluation.id,action:'diagnosis_released',actorId:ctx.user.id,
+        details:{source:req.params.token?'coupon_payment_link':'coupon',redemptionId:row.id},
+      },transaction);
+    }
     return summary(row);
   });
 }
 async function fullEvaluation(evaluationId) {
   return Redemption.findOne({ where: { evaluationId, servicio: 'resultados', cubierto: true } });
 }
-async function createPayment(data) {
-  return db.transaction(async transaction => {
+async function createPayment(data, existingTransaction) {
+  async function save(transaction) {
     await Inscripcion.findByPk(data.inscripcionId, { transaction, lock: transaction.LOCK.UPDATE });
     if(data.psychometricEvaluationId && await Pagos.findOne({where:{psychometricEvaluationId:data.psychometricEvaluationId},transaction})) fail('Ya existe un comprobante para esta evaluación.');
     const selection = types.filter(t => selected(data[t])).sort();
@@ -115,7 +121,8 @@ async function createPayment(data) {
     }
     data.verificado = false;
     return Pagos.create(data, { transaction });
-  });
+  }
+  return existingTransaction ? save(existingTransaction) : db.transaction(save);
 }
 async function paymentSummary(payment) {
   if (!payment.couponRedemptionId) return null;

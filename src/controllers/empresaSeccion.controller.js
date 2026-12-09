@@ -285,15 +285,17 @@ const update = catchError(async (req, res) => {
 const remove = catchError(async (req, res) => {
   const { id } = req.params;
 
-  const seccion = await EmpresaSeccion.findByPk(id);
-
-  if (!seccion) {
-    return res.status(404).json({
-      message: "Sección no encontrada.",
-    });
-  }
-
-  await seccion.destroy();
+  const deleted = await require('../utils/connection').transaction(async transaction => {
+    const seccion = await EmpresaSeccion.findByPk(id, {transaction,lock:transaction.LOCK.UPDATE});
+    if (!seccion) return false;
+    await require('../services/auditLog.service').recordAudit({
+      module:'organization_sections', entityId:id, action:'deleted', actorId:req.user.id,
+      details:{organizationId:seccion.empresaId},
+    },transaction);
+    await seccion.destroy({transaction});
+    return true;
+  });
+  if (!deleted) return res.status(404).json({message:"Sección no encontrada."});
 
   return res.json({
     message: "Sección eliminada correctamente.",

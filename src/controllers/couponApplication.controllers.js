@@ -45,7 +45,7 @@ exports.issueCertificate = wrap(async (req, res) => {
   if (tipo !== 'cert_emp') service.fail('Este certificado se emite mediante el proceso institucional existente; el cupón ya acredita su autorización de pago.');
   const course = await Course.findByPk(inscription.courseId);
   const user = await User.findByPk(inscription.userId);
-  await require('../utils/certificateEligibility')(user, course);
+  await require('../utils/certificateEligibility')(user, course, inscription.id);
   const result = await require('../utils/connection').transaction(async transaction => {
     await inscription.reload({transaction,lock:transaction.LOCK.UPDATE});
     const existing = await Certificado.findOne({ where: { inscripcionId: inscription.id, tipo, curso: course.sigla }, transaction });
@@ -54,6 +54,10 @@ exports.issueCertificate = wrap(async (req, res) => {
     const base = process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`;
     const url = `${base}/uploads/certificados/${String(output.dataCertificado.cursoSigla).toLowerCase()}/${output.fileName}`;
     const certificate = await Certificado.create({ couponRedemptionId:r.id, inscripcionId: inscription.id, curso: output.dataCertificado.cursoSigla, grupo: output.dataCertificado.grupo, tipo, url, entregado: true }, {transaction});
+    await require('../services/auditLog.service').recordAudit({
+      module:'certificates',entityId:certificate.id,action:'certificate_issued',actorId:req.user.id,
+      details:{type:tipo,source:'coupon',redemptionId:r.id},
+    },transaction);
     return { certificado: certificate, url, message: 'Certificado emitido con cupón.' };
   });
   res.json(result);

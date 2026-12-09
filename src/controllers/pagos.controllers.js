@@ -17,6 +17,9 @@ const Course = require("../models/Course");
 const User = require("../models/User");
 const Certificado = require("../models/Certificado");
 const generarCertificado = require("../utils/generarCertificado");
+const db = require("../utils/connection");
+const { activityRule, defaultIdleMinutes } = require('../utils/certificateAcademic');
+const { recordAudit } = require("../services/auditLog.service");
 const PsychometricEvaluation = require(
   "../models/PsychometricEvaluation"
 );
@@ -965,8 +968,8 @@ const getAll = catchError(async (req, res) => {
         }
       );
 
-    const SESSION_LIMIT_SECONDS =
-      30 * 60;
+    const activity = await activityRule(db);
+    const SESSION_LIMIT_SECONDS = (activity?.idle_minutes ?? defaultIdleMinutes) * 60;
 
     activityRes.forEach(
       (row) => {
@@ -2426,7 +2429,13 @@ const remove = catchError(async (req,res) => {
     if(!payment)throw Object.assign(new Error("Pago no encontrado"),{status:404});
     const movements=await require("../services/affiliateCore.service").one("SELECT id FROM affiliate_sales WHERE payment_id=:id UNION ALL SELECT id FROM payment_refunds WHERE payment_id=:id LIMIT 1",{id},transaction);
     if(payment.verificado||movements)throw Object.assign(new Error("El pago tiene validación o movimientos. Conserva su historial y registra una devolución."),{status:409});
-    const url=payment.pagoUrl;await payment.destroy({transaction});return url;
+    const url=payment.pagoUrl;
+    await require("../services/auditLog.service").recordAudit({
+      module:"payments", entityId:id, action:"deleted", actorId:req.user.id,
+      details:{amount:payment.valorDepositado, verified:payment.verificado, active:payment.confirmacion},
+    },transaction);
+    await payment.destroy({transaction});
+    return url;
   });
   if(deleted)fs.promises.unlink(path.join(__dirname,"../../uploads/pagos",path.basename(deleted))).catch(()=>{});
   return res.sendStatus(204);
@@ -2437,7 +2446,7 @@ const remove = catchError(async (req,res) => {
 ========================================================= */
 
 const createPsychometricResultAccess = async (
-  evaluationId
+  evaluationId, transaction
 ) => {
   /*
    * Desactiva enlaces anteriores de resultado
@@ -2449,6 +2458,7 @@ const createPsychometricResultAccess = async (
       revokedAt: new Date(),
     },
     {
+      transaction,
       where: {
         evaluationId,
         purpose: "result",
@@ -2485,7 +2495,7 @@ const createPsychometricResultAccess = async (
     purpose: "result",
     expiresAt,
     activo: true,
-  });
+  },{transaction});
 
   return {
     token,
@@ -2946,7 +2956,7 @@ const certificado = catchError(async (req, res) => {
     ? await Course.findByPk(inscripcion.courseId)
     : null;
 
-  try { await require("../utils/certificateEligibility")(user, curso); }
+  try { await require("../utils/certificateEligibility")(user, curso, inscripcion.id); }
   catch(e) { return res.status(e.status || 409).json({message:e.message}); }
 
   const siglaCurso = String(curso?.sigla || inscripcion.curso || pago.curso)
@@ -2986,29 +2996,24 @@ const certificado = catchError(async (req, res) => {
     const host = `${req.protocol}://${req.get("host")}`;
     const absoluteUrl = `${host}${relativeUrl}`;
 
-    let certExistente = await Certificado.findOne({
-      where: {
-        inscripcionId,
-        curso: cursoSigla,
-        tipo: "cert_emp",
-      },
-    });
-
-    if (certExistente) {
-      certExistente.url = absoluteUrl;
-      certExistente.entregado = true;
-      certExistente.grupo = grupo || null;
-      await certExistente.save();
-    } else {
-      certExistente = await Certificado.create({
-        inscripcionId,
-        curso: cursoSigla,
-        grupo: grupo || null,
-        url: absoluteUrl,
-        entregado: true,
-        tipo: "cert_emp",
+    const certExistente = await db.transaction(async transaction => {
+      await Inscripcion.findByPk(inscripcionId, {transaction,lock:transaction.LOCK.UPDATE});
+      let certificate = await Certificado.findOne({
+        where: {inscripcionId,curso:cursoSigla,tipo:"cert_emp"},
+        transaction,
       });
-    }
+      const action = certificate ? "certificate_reissued" : "certificate_issued";
+      const values = {url:absoluteUrl,entregado:true,grupo:grupo || null};
+      if (certificate) await certificate.update(values,{transaction});
+      else certificate = await Certificado.create({
+        ...values,inscripcionId,curso:cursoSigla,tipo:"cert_emp",
+      },{transaction});
+      await recordAudit({
+        module:"certificates",entityId:certificate.id,action,actorId:req.user.id,
+        details:{type:"cert_emp",source:"payment",paymentId:id},
+      },transaction);
+      return certificate;
+    });
 
     await sendEmail({
       to: user.email,
@@ -4092,50 +4097,24 @@ const generatePsychometricResult =
       });
     }
 
-    /* =========================================
-       9. LIBERAR RESULTADO
-    ========================================= */
-
-    if (
-      !evaluation.resultadoLiberado
-    ) {
+    const informeUrl = evaluation.resultadoInformeUrl || null;
+    const {token,expiresAt} = await db.transaction(async transaction => {
+      await evaluation.reload({transaction,lock:{level:transaction.LOCK.UPDATE,of:PsychometricEvaluation}});
+      if (evaluation.resultadoEmailEnviado && !reenviar) {
+        throw Object.assign(new Error("El resultado ya fue enviado anteriormente."),{status:409});
+      }
+      const action = evaluation.resultadoLiberado ? "diagnosis_access_renewed" : "diagnosis_released";
       await evaluation.update({
-        resultadoLiberado: true,
-      });
-    }
-
-    /* =========================================
-       10. GENERAR INFORME PDF
-
-       LO CONECTAREMOS EN EL SIGUIENTE PASO.
-
-       const informe =
-         await generarInformePsicometrico({
-           evaluationId: evaluation.id
-         });
-
-       const informeUrl =
-         informe.absoluteUrl;
-    ========================================= */
-
-    const informeUrl =
-      evaluation.resultadoInformeUrl ||
-      null;
-
-    /* =========================================
-       11. GENERAR TOKEN DE RESULTADO
-
-       Esta función ya invalida el token
-       anterior y genera uno nuevo.
-    ========================================= */
-
-    const {
-      token,
-      expiresAt,
-    } =
-      await createPsychometricResultAccess(
-        evaluation.id
-      );
+        resultadoLiberado:true,
+        resultadoGeneradoAt:evaluation.resultadoGeneradoAt || new Date(),
+      },{transaction});
+      const access = await createPsychometricResultAccess(evaluation.id,transaction);
+      await recordAudit({
+        module:"psychometric",entityId:evaluation.id,action,actorId:req.user.id,
+        details:{source:"payment",paymentId:pago.id},
+      },transaction);
+      return access;
+    });
 
     /* =========================================
        12. ENVIAR CORREO

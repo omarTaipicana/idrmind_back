@@ -4,6 +4,7 @@ const verify = require('../utils/verifyJWT');
 const { isSuperAdmin } = require('../utils/sessionSecurity');
 const { paymentAccess: permissionAccess } = require('../security/paymentAccess');
 const catchError = require('../utils/catchError');
+const { getParticipantRecord } = require('../controllers/participantRecord.controllers');
 
 const readUsers = permissionAccess('users.read');
 const publicFields = 'id, "firstName", "lastName", email, cellular, role, "isVerified"';
@@ -22,6 +23,8 @@ router.get('/admin/users', verify, readUsers, catchError(async (req, res) => {
   const users = rows.map(({cI, ...user}) => ({...user, protected: isSuperAdmin({cI})}));
   res.set('Cache-Control', 'private, no-store').json({users,total,page,limit});
 }));
+
+router.get('/admin/users/:id/expediente', verify, readUsers, catchError(getParticipantRecord));
 
 router.patch('/admin/users/:id', verify, readUsers, permissionAccess('users.update'), catchError(async (req, res) => {
   const { id } = req.params;

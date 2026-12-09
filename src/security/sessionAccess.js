@@ -1,7 +1,6 @@
 'use strict';
 const isSuperAdmin=user=>require('../utils/sessionSecurity').isSuperAdmin(user);
-const canAccess=user=>require('../utils/requirePsychometricAdmin').canAccess(user);
-function pageAccess(user, codes, principalCheck = isSuperAdmin, legacyCheck = canAccess) {
+function pageAccess(user, codes, principalCheck = isSuperAdmin) {
  const principal = principalCheck(user);
  const has = (...keys) => principal || keys.every(key => codes.includes(key));
  return {
@@ -9,14 +8,16 @@ function pageAccess(user, codes, principalCheck = isSuperAdmin, legacyCheck = ca
   secretary: has('users.read', 'enrollments.read', 'certificates.read'),
   payments: has('payments.read'),
   paymentManagement: has(
-   'payments.read', 'payments.update', 'payments.delete',
+   'payments.read', 'payments.update', 'payments.validate', 'payments.archive',
    'payments.issue_certificate', 'payments.issue_diagnosis', 'enrollments.read'
-  ) && legacyCheck(user),
+  ),
   dashboard: has('payments.read') || has('enrollments.read') || has('psychometric.read'),
   affiliates: has('affiliates.read'),
+  auditLogs: has('audit.read'),
   users: has('users.read'),
   coupons: has('coupons.read'),
   organizations: has('organizations.read'),
+  certificateRules: has('settings.manage'),
   psychometric: has('psychometric.read'),
  };
 }

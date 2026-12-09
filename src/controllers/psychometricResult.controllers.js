@@ -1522,218 +1522,154 @@ const getAllResults =
    GET /psychometric/result/:token
 ========================================================= */
 
-const getPublicResultByToken =
+const resultIncludes = () => [
+  { model: PsychometricPersonality, as: "personality", required: false },
+  {
+    model: PsychometricTest, as: "test", required: false,
+    include: [{ model: Course, as: "course", required: false }],
+  },
+  {
+    model: Inscripcion, as: "inscripcion", required: true,
+    include: [{
+      model: User, as: "user", required: true,
+      include: [
+        { model: Empresa, as: "empresa", required: false },
+        { model: EmpresaSeccion, as: "empresaSeccion", required: false },
+      ],
+    }],
+  },
+  {
+    model: Pagos, as: "pagos", required: false,
+    where: { verificado: true, tipoPago: "test_psicometrico" },
+  },
+];
+const resultUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const resultHandler = (account) =>
   catchError(
     async (req, res) => {
-      const { token } =
-        req.params;
+      let access;
+      let evaluation;
+      if (account) {
+        const { evaluationId } = req.params;
+        if (!resultUuid.test(evaluationId)) return res.sendStatus(404);
+        const include = resultIncludes();
+        include.find(association=>association.as==="inscripcion").where = {userId:req.user.id};
+        evaluation = await PsychometricEvaluation.findByPk(evaluationId,{include});
+        if (!evaluation) return res.sendStatus(404);
+        res.set("Cache-Control","private, no-store");
+      } else {
+        const { token } =
+          req.params;
 
-      if (
-        !token ||
-        !String(token).trim()
-      ) {
-        return res
-          .status(400)
-          .json({
-            message:
-              "El código de acceso es requerido.",
+        if (
+          !token ||
+          !String(token).trim()
+        ) {
+          return res
+            .status(400)
+            .json({
+              message:
+                "El código de acceso es requerido.",
 
-            code:
-              "TOKEN_REQUIRED",
-          });
-      }
+              code:
+                "TOKEN_REQUIRED",
+            });
+        }
 
-      const tokenHash =
-        crypto
-          .createHash(
-            "sha256"
-          )
-          .update(
-            String(
-              token
-            ).trim()
-          )
-          .digest("hex");
+        const tokenHash =
+          crypto
+            .createHash(
+              "sha256"
+            )
+            .update(
+              String(
+                token
+              ).trim()
+            )
+            .digest("hex");
 
-      const access =
-        await PsychometricAccessToken.findOne(
-          {
-            where: {
-              tokenHash,
+        access =
+          await PsychometricAccessToken.findOne(
+            {
+              where: {
+                tokenHash,
 
-              purpose:
-                "result",
+                purpose:
+                  "result",
 
-              activo: true,
-            },
-
-            include: [
-              {
-                model:
-                  PsychometricEvaluation,
-
-                as:
-                  "evaluation",
-
-                required:
-                  true,
-
-                include: [
-                  {
-                    model:
-                      PsychometricPersonality,
-
-                    as:
-                      "personality",
-
-                    required:
-                      false,
-                  },
-                  {
-                    model:
-                      PsychometricTest,
-
-                    as:
-                      "test",
-
-                    required:
-                      false,
-
-                    include: [
-                      {
-                        model:
-                          Course,
-
-                        as:
-                          "course",
-
-                        required:
-                          false,
-                      },
-                    ],
-                  },
-                  {
-                    model:
-                      Inscripcion,
-
-                    as:
-                      "inscripcion",
-
-                    required:
-                      true,
-
-                    include: [
-                      {
-                        model:
-                          User,
-
-                        as:
-                          "user",
-
-                        required:
-                          true,
-
-                        include: [
-                          {
-                            model:
-                              Empresa,
-
-                            as:
-                              "empresa",
-
-                            required:
-                              false,
-                          },
-                          {
-                            model:
-                              EmpresaSeccion,
-
-                            as:
-                              "empresaSeccion",
-
-                            required:
-                              false,
-                          },
-                        ],
-                      },
-                    ],
-                  },
-                  {
-                    model:
-                      Pagos,
-
-                    as:
-                      "pagos",
-
-                    required:
-                      false,
-
-                    where: {
-                      verificado:
-                        true,
-
-                      tipoPago:
-                        "test_psicometrico",
-                    },
-                  },
-                ],
+                activo: true,
               },
-            ],
-          }
-        );
 
-      if (!access) {
-        return res
-          .status(404)
-          .json({
-            message:
-              "El enlace del resultado no es válido o no tiene un pago verificado asociado.",
+              include: [
+                {
+                  model:
+                    PsychometricEvaluation,
 
-            code:
-              "INVALID_RESULT_TOKEN",
+                  as:
+                    "evaluation",
+
+                  required:
+                    true,
+
+                  include: resultIncludes(),
+                },
+              ],
+            }
+          );
+
+        if (!access) {
+          return res
+            .status(404)
+            .json({
+              message:
+                "El enlace del resultado no es válido o no tiene un pago verificado asociado.",
+
+              code:
+                "INVALID_RESULT_TOKEN",
+            });
+        }
+
+        if (
+          access.revokedAt ||
+          access.activo ===
+            false
+        ) {
+          return res
+            .status(410)
+            .json({
+              message:
+                "El enlace del resultado fue revocado.",
+
+              code:
+                "REVOKED_RESULT_TOKEN",
+            });
+        }
+
+        if (
+          !access.expiresAt ||
+          new Date(
+            access.expiresAt
+          ).getTime() <
+            Date.now()
+        ) {
+          await access.update({
+            activo: false,
           });
+
+          return res
+            .status(410)
+            .json({
+              message:
+                "El enlace del resultado ha expirado.",
+
+              code:
+                "EXPIRED_RESULT_TOKEN",
+            });
+        }
+
+        evaluation = access.evaluation;
       }
-
-      if (
-        access.revokedAt ||
-        access.activo ===
-          false
-      ) {
-        return res
-          .status(410)
-          .json({
-            message:
-              "El enlace del resultado fue revocado.",
-
-            code:
-              "REVOKED_RESULT_TOKEN",
-          });
-      }
-
-      if (
-        !access.expiresAt ||
-        new Date(
-          access.expiresAt
-        ).getTime() <
-          Date.now()
-      ) {
-        await access.update({
-          activo: false,
-        });
-
-        return res
-          .status(410)
-          .json({
-            message:
-              "El enlace del resultado ha expirado.",
-
-            code:
-              "EXPIRED_RESULT_TOKEN",
-          });
-      }
-
-      const evaluation =
-        access.evaluation;
 
       if (!evaluation) {
         return res
@@ -1818,23 +1754,21 @@ const getPublicResultByToken =
       const now =
         new Date();
 
-      const newAccessCount =
-        Number(
-          access.accessCount ||
-            0
-        ) + 1;
-
-      await access.update({
-        firstUsedAt:
-          access.firstUsedAt ||
-          now,
-
-        lastUsedAt:
-          now,
-
-        accessCount:
-          newAccessCount,
-      });
+      let accessDetails;
+      if (access) {
+        const newAccessCount = Number(access.accessCount || 0) + 1;
+        await access.update({
+          firstUsedAt:access.firstUsedAt || now,
+          lastUsedAt:now,
+          accessCount:newAccessCount,
+        });
+        accessDetails = {
+          expiresAt:access.expiresAt,
+          firstUsedAt:access.firstUsedAt || now,
+          lastUsedAt:now,
+          accessCount:newAccessCount,
+        };
+      }
 
       const user =
         evaluation
@@ -1845,20 +1779,7 @@ const getPublicResultByToken =
         message:
           "Resultado psicométrico obtenido correctamente.",
 
-        access: {
-          expiresAt:
-            access.expiresAt,
-
-          firstUsedAt:
-            access.firstUsedAt ||
-            now,
-
-          lastUsedAt:
-            now,
-
-          accessCount:
-            newAccessCount,
-        },
+        ...(accessDetails && {access:accessDetails}),
 
         evaluation: {
           id:
@@ -2144,81 +2065,95 @@ const getPublicResultByToken =
     }
   );
 
+const getPublicResultByToken = resultHandler(false);
+const getAccountResult = resultHandler(true);
+
 /* =========================================================
    DESCARGAR / VISUALIZAR PDF DEL RESULTADO
    GET /psychometric/result/:token/pdf
 ========================================================= */
 
-const getPsychometricResultPdf =
+const resultPdfHandler = (account) =>
   catchError(
     async (req, res) => {
-      const { token } =
-        req.params;
+      let evaluationId;
+      if (account) {
+        evaluationId = req.params.evaluationId;
+        if (!resultUuid.test(evaluationId)) return res.sendStatus(404);
+        const allowed = await require("./psychometricAccount.controllers").canOpenResult(req.user.id,evaluationId);
+        if (allowed === null) return res.sendStatus(404);
+        if (!allowed) return res.status(403).json({message:"El resultado todavía no está disponible."});
+      } else {
+        const { token } =
+          req.params;
 
-      if (
-        !token ||
-        !String(token).trim()
-      ) {
-        return res
-          .status(400)
-          .json({
-            message:
-              "El token de resultado es requerido.",
-          });
-      }
+        if (
+          !token ||
+          !String(token).trim()
+        ) {
+          return res
+            .status(400)
+            .json({
+              message:
+                "El token de resultado es requerido.",
+            });
+        }
 
-      const tokenHash =
-        crypto
-          .createHash(
-            "sha256"
+        const tokenHash =
+          crypto
+            .createHash(
+              "sha256"
+            )
+            .update(
+              String(
+                token
+              ).trim()
+            )
+            .digest("hex");
+
+        const access =
+          await PsychometricAccessToken.findOne(
+            {
+              where: {
+                tokenHash,
+
+                purpose:
+                  "result",
+
+                activo:
+                  true,
+              },
+            }
+          );
+
+        if (!access) {
+          return res
+            .status(404)
+            .json({
+              message:
+                "El enlace de resultado no es válido o ya no está activo.",
+            });
+        }
+
+        if (
+          access.revokedAt ||
+          (
+            access.expiresAt &&
+            new Date(
+              access.expiresAt
+            ).getTime() <
+              Date.now()
           )
-          .update(
-            String(
-              token
-            ).trim()
-          )
-          .digest("hex");
+        ) {
+          return res
+            .status(410)
+            .json({
+              message:
+                "El enlace de resultado ha expirado.",
+            });
+        }
 
-      const access =
-        await PsychometricAccessToken.findOne(
-          {
-            where: {
-              tokenHash,
-
-              purpose:
-                "result",
-
-              activo:
-                true,
-            },
-          }
-        );
-
-      if (!access) {
-        return res
-          .status(404)
-          .json({
-            message:
-              "El enlace de resultado no es válido o ya no está activo.",
-          });
-      }
-
-      if (
-        access.revokedAt ||
-        (
-          access.expiresAt &&
-          new Date(
-            access.expiresAt
-          ).getTime() <
-            Date.now()
-        )
-      ) {
-        return res
-          .status(410)
-          .json({
-            message:
-              "El enlace de resultado ha expirado.",
-          });
+        evaluationId = access.evaluationId;
       }
 
       let pdfBuffer;
@@ -2227,9 +2162,7 @@ const getPsychometricResultPdf =
         pdfBuffer =
           await generarInformePsicometrico(
             {
-              evaluationId:
-                access
-                  .evaluationId,
+              evaluationId,
             }
           );
       } catch (error) {
@@ -2269,7 +2202,7 @@ const getPsychometricResultPdf =
       }
 
       const fileName =
-        `resultado-proyecto-pensar-${access.evaluationId}.pdf`;
+        `resultado-proyecto-pensar-${evaluationId}.pdf`;
 
       res.setHeader(
         "Content-Type",
@@ -2296,6 +2229,9 @@ const getPsychometricResultPdf =
       );
     }
   );
+
+const getPsychometricResultPdf = resultPdfHandler(false);
+const getAccountResultPdf = resultPdfHandler(true);
 
 /* =========================================================
    PDF ADMINISTRATIVO DEL RESULTADO
@@ -2518,6 +2454,8 @@ module.exports = {
   getAllResults,
 
   getPublicResultByToken,
+  getAccountResult,
+  getAccountResultPdf,
 
   getPsychometricResultPdf,
 

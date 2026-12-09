@@ -83,7 +83,14 @@ const getAll = catchError(async (req, res) => {
 
 
 const create = catchError(async(req, res) => {
-    const result = await Certificado.create(req.body);
+    const result = await require('../utils/connection').transaction(async transaction => {
+        const certificate = await Certificado.create(req.body, {transaction});
+        await require('../services/auditLog.service').recordAudit({
+            module:'certificates',entityId:certificate.id,action:'certificate_registered',actorId:req.user.id,
+            details:{type:certificate.tipo},
+        },transaction);
+        return certificate;
+    });
     return res.status(201).json(result);
 });
 

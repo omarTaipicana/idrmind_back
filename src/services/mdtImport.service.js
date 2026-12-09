@@ -3,6 +3,7 @@ const path = require("path");
 const crypto = require("crypto");
 const AdmZip = require("adm-zip");
 const { Op } = require("sequelize");
+const {recordAudit} = require('./auditLog.service');
 const sequelize = require("../utils/connection");
 const Course = require("../models/Course");
 const User = require("../models/User");
@@ -119,7 +120,9 @@ async function processJob(j) {
           if(existing || fs.existsSync(target)) {result.estado="duplicado";throw new Error(`Certificado ${labelFor(j.tipo)} ya registrado o archivo existente`);}
           const handle=await fs.promises.open(target,"wx");written=true;
           try {await handle.writeFile(buffer);} finally {await handle.close();}
-          await Certificado.create({curso:sigla,grupo:null,tipo:j.tipo,url:certificateUrl(sigla,cedula,j.tipo),entregado:"no",inscripcionId:selected.id,couponRedemptionId:authorization.couponRedemptionId||null},{transaction});
+          const certificate=await Certificado.create({curso:sigla,grupo:null,tipo:j.tipo,url:certificateUrl(sigla,cedula,j.tipo),entregado:"no",inscripcionId:selected.id,couponRedemptionId:authorization.couponRedemptionId||null},{transaction});
+          await recordAudit({module:'certificates',entityId:certificate.id,action:'certificate_imported',actorId:j.requestedBy,
+            details:{type:j.tipo,courseId:j.courseId,jobId:j.id}},transaction);
         });
       } catch(e) {if(written)await fs.promises.unlink(target).catch(()=>{});throw e;}
       result.autorizacion=authorization.metodo;

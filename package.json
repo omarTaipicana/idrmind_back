@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/server",
     "dev": "nodemon src/server",
+    "test": "node --test",
     "seed:psychometric": "node src/scripts/runPsychometricSeed.js",
     "seed:psychometric-content": "node src/scripts/runPsychometricContentSeed.js",
     "db:migrate": "node scripts/runRbacMigrations.js",

@@ -339,12 +339,13 @@ const remove = catchError(
     const { id } =
       req.params;
 
-    const deleted =
-      await Empresa.destroy({
-        where: {
-          id,
-        },
-      });
+    const deleted = await require('../utils/connection').transaction(async transaction => {
+      const count = await Empresa.destroy({ where: { id }, transaction });
+      if (count) await require('../services/auditLog.service').recordAudit({
+        module:'organizations', entityId:id, action:'deleted', actorId:req.user.id,
+      },transaction);
+      return count;
+    });
 
     if (
       deleted === 0

@@ -13,6 +13,7 @@ const Certificado = require("../models/Certificado");
 const PsychometricEvaluation = require("../models/PsychometricEvaluation");
 const sequelize = require("../utils/connection");
 const UserSession = require("../models/UserSession");
+const { activityRule, defaultIdleMinutes } = require('../utils/certificateAcademic');
 const { issueToken, validateSession, isSuperAdmin } = require("../utils/sessionSecurity");
 
 // Normaliza URLs de certificados antiguos (rutas relativas) sin modificar registros.
@@ -188,6 +189,8 @@ const getAll = catchError(async (req, res) => {
     const userCourseZoomTimeMap = {};
 
     if (moodleUserIds.length) {
+      const activity = await activityRule(sequelize);
+      const idleSeconds = (activity?.idle_minutes ?? defaultIdleMinutes) * 60;
       const [activityRes] = await sequelizeM.query(
         `
     SELECT
@@ -199,7 +202,7 @@ const getAll = catchError(async (req, res) => {
         userid,
         courseid,
         CASE
-          WHEN LEAD(timecreated) OVER (PARTITION BY userid, courseid ORDER BY timecreated) - timecreated BETWEEN 1 AND 7200
+          WHEN LEAD(timecreated) OVER (PARTITION BY userid, courseid ORDER BY timecreated) - timecreated BETWEEN 1 AND ?
           THEN LEAD(timecreated) OVER (PARTITION BY userid, courseid ORDER BY timecreated) - timecreated
           ELSE 0
         END AS total_seconds
@@ -209,7 +212,7 @@ const getAll = catchError(async (req, res) => {
     ) t
     GROUP BY userid, courseid
     `,
-        { replacements: [moodleUserIds] }
+        { replacements: [idleSeconds, moodleUserIds] }
       );
 
       activityRes.forEach((row) => {
@@ -374,6 +377,7 @@ const getAll = catchError(async (req, res) => {
           return {
             curso: insc.curso,
             fullname: courseMap[insc.curso] || insc.curso,
+            moodleAvailable: !sequelizeM.disabled,
             matriculado: !!enrolData,
             acces: !!(moodleUser?.lastaccess && moodleUser.lastaccess !== 0),
             grades: gradesObj,
@@ -807,6 +811,9 @@ const remove = catchError(async (req, res) => {
     if (!user) return { status: 404, message: "Usuario no encontrado" };
     if (isSuperAdmin(user)) return { status: 403, message: "Cuenta principal protegida" };
 
+    await require("../services/auditLog.service").recordAudit({
+      module:"users", entityId:id, action:"deleted", actorId:req.user.id,
+    },transaction);
     await user.destroy({ transaction });
     return { status: 200, message: "Usuario eliminado correctamente", result: user };
   });
@@ -1128,7 +1135,8 @@ const getLoggedUser = catchError(async (req, res) => {
       );
 
       const userCourseTimeMap = {};
-      const SESSION_LIMIT_SECONDS = 30 * 60;
+      const activity = await activityRule(sequelize);
+      const SESSION_LIMIT_SECONDS = (activity?.idle_minutes ?? defaultIdleMinutes) * 60;
 
       activityRes.forEach((row) => {
         const cid = String(row.courseid);

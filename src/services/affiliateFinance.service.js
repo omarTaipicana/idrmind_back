@@ -1,4 +1,5 @@
 const C=require('./affiliateCore.service');
+const {recordAudit}=require('./auditLog.service');
 const Pagos=require('../models/Pagos');
 const {splitVat}=require('./affiliateSettings.service');
 const bool=v=>v===true||v==='true'||v===1||v==='1';
@@ -29,6 +30,17 @@ async function bookSale(p,actor,t,cfg,gross,base){
  }
  await C.audit(actor,'payment_validated',p.id,{saleId:sale.id,baseCents:base},t);
 }
+const auditedPaymentFields = [
+ 'valorDepositado','entidad','idDeposito','verificado','moneda','distintivo','observacion','entregado','confirmacion',
+ 'iva','subtotal','porcentajeIva',
+];
+const privatePaymentFields = new Set(['idDeposito','observacion']);
+const numericPaymentFields = new Set(['valorDepositado','iva','subtotal','porcentajeIva']);
+function auditPaymentValue(payment, field) {
+ const value=payment[field]??null;
+ return value!==null&&numericPaymentFields.has(field)?Number(value):value;
+}
+
 async function updatePayment(id,data,actor){return C.atomic(async t=>{
  const p=await Pagos.findByPk(id,{transaction:t,lock:t.LOCK.UPDATE});if(!p)C.fail('Pago no encontrado.',404);
  const sale=await C.one('SELECT id FROM affiliate_sales WHERE payment_id=:id',{id},t);
@@ -54,7 +66,21 @@ async function updatePayment(id,data,actor){return C.atomic(async t=>{
  }
 
  if(data.verificado!==undefined)data.verificado=bool(data.verificado);
+ const fields=auditedPaymentFields.filter(field=>data[field]!==undefined);
+ const before=Object.fromEntries(fields.map(field=>[field,auditPaymentValue(p,field)]));
  await p.update(data,{transaction:t});
+ const changes={};
+ for(const field of fields){
+  const after=auditPaymentValue(p,field);
+  if(before[field]!==after){
+   changes[field]=privatePaymentFields.has(field)?{redacted:true}:{before:before[field],after};
+  }
+ }
+ if(Object.keys(changes).length){
+  const action=changes.confirmacion?(p.confirmacion?'restored':'archived'):
+   changes.verificado?(p.verificado?'validated':'unvalidated'):'updated';
+  await recordAudit({module:'payments',entityId:id,action,actorId:actor,details:{changes}},t);
+ }
  if(validating)await bookSale(p,actor,t,cfg,gross,base);
  return p;
 });}
@@ -72,7 +98,10 @@ async function requestRefund(id,body,actor){
   const amount=C.cents(body.amount),reason=String(body.reason||'').trim();if(!amount||reason.length<5||reason.length>1500)C.fail('Indica importe y motivo de al menos cinco caracteres.',400);
   const sum=await paymentSummary(id,t);if(amount>C.cents(p.valorDepositado)-C.cents(sum.devuelto)-C.cents(sum.reservado))C.fail('La devolución supera el saldo disponible, incluyendo solicitudes pendientes.');
   const result=await C.one('INSERT INTO payment_refunds(payment_id,amount_cents,reason,requested_by,idempotency_key) VALUES (:pay,:amount,:reason,:actor,:key) RETURNING *',{pay:id,amount,reason,actor,key:body.idempotencyKey},t);
-  await C.audit(actor,'refund_requested',result.id,{paymentId:id,amountCents:amount},t);return result;
+  await C.audit(actor,'refund_requested',result.id,{paymentId:id,amountCents:amount},t);
+  await recordAudit({module:'payments',entityId:id,action:'refund_requested',actorId:actor,
+   details:{refundId:result.id,amountCents:amount,status:result.status}},t);
+  return result;
  });
 }
 async function checkFile(id,purpose,owner,t){if(!C.uuid(id))C.fail('Adjunta el comprobante correspondiente.',400);const file=await C.one('SELECT * FROM affiliate_files WHERE id=:id AND purpose=:purpose AND owner_id=:owner',{id,purpose,owner},t);if(!file)C.fail('Archivo no autorizado.',403);return file;}
@@ -103,7 +132,10 @@ async function transitionRefund(id,action,body,actor){return C.atomic(async t=>{
    }
   }
  }
- await C.audit(actor,'refund_'+next,id,{paymentId:r.payment_id},t);return C.one('SELECT * FROM payment_refunds WHERE id=:id',{id},t);
+ await C.audit(actor,'refund_'+next,id,{paymentId:r.payment_id},t);
+ await recordAudit({module:'payments',entityId:r.payment_id,action:'refund_'+action,actorId:actor,
+  details:{refundId:id,amountCents:C.int(r.amount_cents),changes:{status:{before:r.status,after:next}}}},t);
+ return C.one('SELECT * FROM payment_refunds WHERE id=:id',{id},t);
 });}
 async function closeMonth(period,actor){
  if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)||period>C.month()||(period===C.month()&&process.env.AFFILIATE_TEST_MODE!=='true'))C.fail('Selecciona un mes ya cerrado.',400);

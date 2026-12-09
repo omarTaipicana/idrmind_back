@@ -1,5 +1,13 @@
 // Verificar la finalización y aprobación en el aula; un cupón solo sustituye el pago.
-module.exports = async (user, course) => {
+module.exports = async (user, course, enrollmentId) => {
+  if (enrollmentId) {
+    const [[approval]] = await require('./connection').query(
+      `SELECT 1 FROM certificate_approvals a JOIN inscripcions i ON i.id=a.enrollment_id
+        AND i."userId"=a.user_id AND i."courseId"=a.course_id WHERE a.enrollment_id=:enrollmentId`,
+      {replacements:{enrollmentId}},
+    );
+    if (approval) return;
+  }
   const db = require('./connectionM');
   const fail = message => { throw Object.assign(new Error(message), { status: 409 }); };
   let rows;

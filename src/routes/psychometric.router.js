@@ -36,6 +36,8 @@ const {
   getUserHistory,
   getAllResults,
   getPublicResultByToken,
+  getAccountResult,
+  getAccountResultPdf,
   getPsychometricResultPdf,
   getPsychometricResultPdfAdmin,
   previewPsychometricResultPdf,
@@ -63,6 +65,10 @@ const {
 
 const psychometricRouter =
   express.Router();
+
+psychometricRouter.get("/psychometric/me",verifyJWT,require("../controllers/psychometricAccount.controllers").list);
+psychometricRouter.get("/psychometric/me/:evaluationId/result",verifyJWT,getAccountResult);
+psychometricRouter.get("/psychometric/me/:evaluationId/result/pdf",verifyJWT,getAccountResultPdf);
 
 /* =========================================================
    REGISTRO AL TEST

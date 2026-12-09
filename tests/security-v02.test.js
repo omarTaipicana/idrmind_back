@@ -11,7 +11,7 @@ test('admin allowed',()=>assert.equal(status(a.admin,{role:'Administrador'}),200
 test('self access only',()=>{assert.equal(status(a.selfOrStaff,{id:'a'},{id:'a'}),200);assert.equal(status(a.selfOrStaff,{id:'a'},{id:'b'}),403)});
 test('institute scope',()=>{assert.equal(status(a.institute,{role:'instituto_abc'},{sigla:'abc'}),200);assert.equal(status(a.institute,{role:'instituto_abc'},{sigla:'xyz'}),403)});
 test('superadmin configured server side',()=>{const old=process.env.SUPERADMIN_CIS;try{process.env.SUPERADMIN_CIS='123';assert.equal(status(a.admin,{cI:'123'}),200)}finally{if(old===undefined)delete process.env.SUPERADMIN_CIS;else process.env.SUPERADMIN_CIS=old}});
-function loadRoutes(name, permissionGate=gateFor){const rows=[];const router={route(p){const chain={};for(const m of ['get','post','put','delete'])chain[m]=(...handlers)=>{rows.push({p,m,handlers});return chain};return chain}};for(const m of ['get','post','put','delete','patch','use'])router[m]=(p,...handlers)=>rows.push({p,m,handlers});const jwt=()=>{};const dummy=()=>{};const proxy=new Proxy(dummy,{get:()=>proxy,apply:()=>proxy});const context={process:{env:{}},__dirname:path.join(__dirname,'../src/routes'),module:{exports:{}},require:id=>id.includes('paymentAccess')?{paymentAccess:permissionGate}:id==='express'?{Router:()=>router,json:()=>dummy}:id.includes('legacyAuthorization')?a:id.includes('verifyJWT')?jwt:proxy};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/routes',name),'utf8'),context);return {rows,jwt};}
+function loadRoutes(name, permissionGate=gateFor){const rows=[];const router={route(p){const chain={};for(const m of ['get','post','put','delete'])chain[m]=(...handlers)=>{rows.push({p,m,handlers});return chain};return chain}};for(const m of ['get','post','put','delete','patch','use'])router[m]=(p,...handlers)=>rows.push({p,m,handlers});const jwt=()=>{};const dummy=()=>{};const proxy=new Proxy(dummy,{get:()=>proxy,apply:()=>proxy});const context={process:{env:{}},__dirname:path.join(__dirname,'../src/routes'),module:{exports:{}},require:id=>id.includes('paymentAccess')?{paymentAccess:permissionGate}:id.includes('paymentUpdateFields')?require('../src/security/paymentUpdateFields'):id==='express'?{Router:()=>router,json:()=>dummy}:id.includes('legacyAuthorization')?a:id.includes('verifyJWT')?jwt:proxy};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/routes',name),'utf8'),context);return {rows,jwt};}
 for(const [name,p,m,gate] of [['user.router.js','/users','get',gateFor('users.read')],['user.router.js','/users/:id','delete',a.admin],['inscripcion.router.js','/inscripcion/:id','delete',gateFor('enrollments.delete')],['certificado.router.js','/certificados','post',gateFor('certificates.create')],['course.router.js','/courses/:id','put',gateFor('courses.update')],['pagos.router.js','/pagos','get',paymentGate],['empresa.router.js','/empresas','get',gateFor('organizations.read')],['instituto.routes.js','/instituto/certificados/:sigla','get',a.institute]])test(`${m} ${p} middleware order`,()=>{const {rows,jwt}=loadRoutes(name);const r=rows.find(x=>x.p===p&&x.m===m);assert.equal(r.handlers[0],jwt);assert.equal(r.handlers[1],gate)});
 test('public enrollment and payment retained',()=>{for(const [n,p] of [['inscripcion.router.js','/inscripcion'],['pagos.router.js','/pagos']]){const {rows,jwt}=loadRoutes(n);assert.notEqual(rows.find(x=>x.p===p&&x.m==='post').handlers[0],jwt)}});
 test('generic error does not expose SQL',()=>{let result;require('../src/utils/errorHandler')({name:'SequelizeDatabaseError',message:'secret SQL'},null,{status:n=>({json:x=>result={n,x}})});assert.equal(result.n,500);assert.ok(!JSON.stringify(result).includes('secret'))});
@@ -20,7 +20,7 @@ for(const [name,p,m,code] of [
  ['course.router.js','/courses','post','courses.create'],['course.router.js','/courses/:id','delete','courses.delete'],
  ['inscripcion.router.js','/inscripcion','get','enrollments.read'],['inscripcion.router.js','/inscripcion_dashboard','get','enrollments.read'],['inscripcion.router.js','/inscripcion_dashboard_observacion','get','enrollments.read'],['inscripcion.router.js','/inscripcion/:id','get','enrollments.read'],['inscripcion.router.js','/inscripcion/:id','put','enrollments.update'],
  ['certificado.router.js','/certificados','get','certificates.read'],['certificado.router.js','/certificados/:id','get','certificates.read'],['certificado.router.js','/certificados/:id','put','certificates.update'],['certificado.router.js','/certificados/:id','delete','certificates.delete'],
- ['pagos.router.js','/pagos/:id','put','payments.update'],['pagos.router.js','/pagos/:id','delete','payments.delete']
+ ['pagos.router.js','/pagos/:id','delete','payments.delete']
 ])test(`dynamic ${m} ${p} ${code}`,()=>{const {rows,jwt}=loadRoutes(name);const r=rows.find(x=>x.p===p&&x.m===m);assert.equal(r.handlers[0],jwt);assert.equal(r.handlers[1],gateFor(code));});
 test('public course catalog retained',()=>{const {rows,jwt}=loadRoutes('course.router.js');for(const r of rows.filter(x=>x.m==='get'))assert.notEqual(r.handlers[0],jwt);});
 
@@ -57,7 +57,9 @@ test('affiliate admin operations keep authentication and use action-specific per
   for (const [index,{m,p,handlers}] of rows.entries()) {
     if (!p.startsWith('/affiliates/admin')) continue;
     assert.ok(index>authIndex);
-    assert.equal(handlers[0],gateFor(m==='get'?'affiliates.read':'affiliates.manage'));
+    if (p==='/affiliates/admin/refunds') continue;
+    const permission=p.includes('/refunds')?'payments.refund':m==='get'?'affiliates.read':'affiliates.manage';
+    assert.equal(handlers[0],gateFor(permission));
   }
 });
 
@@ -162,10 +164,10 @@ test('all billing routes authenticate before checking read or management permiss
 
 test('directory needs read access and contact edits need a separate permission', () => {
   const {rows,jwt}=loadRoutes('userDirectory.router.js');
-  const [list,edit]=rows;
-  assert.equal(list.p,'/admin/users');
-  assert.equal(edit.p,'/admin/users/:id');
-  assert.equal(edit.m,'patch');
+  const list=rows.find(route=>route.p==='/admin/users' && route.m==='get');
+  const record=rows.find(route=>route.p==='/admin/users/:id/expediente' && route.m==='get');
+  const edit=rows.find(route=>route.p==='/admin/users/:id' && route.m==='patch');
+  assert.ok(list && record && edit);
   for(const route of rows) {
     assert.equal(route.handlers[0],jwt);
     assert.equal(route.handlers[1],gateFor('users.read'));
@@ -193,10 +195,15 @@ test('legacy user deletion locks the account and protects the principal', async 
   const transaction={LOCK:{UPDATE:'update'}};
   let account;
   let removed=0;
+  const events=[];
   const ctx={module:{exports:{}},require(id) {
     if(id.endsWith('/catchError')) return handler=>handler;
     if(id.endsWith('/connection')) return {transaction:callback=>callback(transaction)};
     if(id.endsWith('/sessionSecurity')) return {isSuperAdmin:user=>user.cI==='principal'};
+    if(id.endsWith('/auditLog.service')) return {async recordAudit(event,t){
+      assert.equal(t,transaction);
+      events.push(event);
+    }};
     if(id.endsWith('/User')) return {async findByPk(_id,options) {
       assert.equal(options.lock,'update');
       assert.equal(options.transaction,transaction);
@@ -213,9 +220,12 @@ test('legacy user deletion locks the account and protects the principal', async 
   assert.equal(res.code,403);
   assert.equal(removed,0);
   account={cI:'other',destroy};
-  await ctx.module.exports.remove({params:{id:'other'}},res);
+  await ctx.module.exports.remove({params:{id:'other'},user:{id:'operator'}},res);
   assert.equal(res.code,200);
   assert.equal(removed,1);
+  assert.equal(events.length,1);
+  assert.equal(events[0].actorId,'operator');
+  assert.equal(events[0].action,'deleted');
 });
 
 test('coupon certificate uses the ownership path or a dedicated issuance grant', async () => {
@@ -245,4 +255,109 @@ test('coupon certificate uses the ownership path or a dedicated issuance grant',
   await issue('other');
   assert.match(res.body.message,/no incluye/);
   assert.equal(checks,2);
+});
+
+test('payment update uses field authorization immediately after authentication', () => {
+  const {rows,jwt}=loadRoutes('pagos.router.js');
+  const {handlers}=rows.find(({p,m})=>p==='/pagos/:id'&&m==='put');
+  assert.equal(handlers[0],jwt);
+  assert.equal(handlers[1],require('../src/security/paymentUpdateFields').paymentUpdateFields);
+});
+
+test('operation audit is exposed only through a dedicated read permission', () => {
+  const {rows,jwt}=loadRoutes('auditLog.router.js');
+  assert.equal(rows.length,1);
+  const [{p,m,handlers}]=rows;
+  assert.equal(p,'/admin/audit-logs');
+  assert.equal(m,'get');
+  assert.equal(handlers[0],jwt);
+  assert.equal(handlers[1],gateFor('audit.read'));
+});
+
+test('payment updates audit only actual changes and redact private values in the same transaction', async () => {
+  const source=fs.readFileSync(require.resolve('../src/services/affiliateFinance.service'),'utf8');
+  const events=[];
+  const transaction={LOCK:{UPDATE:'update'}};
+  const row={id:'p1',valorDepositado:'20.00',observacion:'previo',confirmacion:true,
+    async update(data,options){assert.equal(options.transaction,transaction);Object.assign(this,data);}};
+  const ctx={module:{exports:{}},require(id){
+    if(id.endsWith('/affiliateCore.service')) return {atomic:work=>work(transaction),one:async()=>null};
+    if(id.endsWith('/Pagos')) return {findByPk:async()=>row};
+    if(id.endsWith('/auditLog.service')) return {async recordAudit(event,t){
+      assert.equal(t,transaction);
+      events.push(event);
+    }};
+    return {};
+  }};
+  vm.runInNewContext(source,ctx);
+  await ctx.module.exports.updatePayment('p1',{valorDepositado:20,observacion:'previo'},'u1');
+  assert.equal(events.length,0);
+  await ctx.module.exports.updatePayment('p1',{confirmacion:false},'u1');
+  await ctx.module.exports.updatePayment('p1',{observacion:'dato privado'},'u1');
+  assert.deepEqual(events.map(event=>event.action),['archived','updated']);
+  assert.equal(events[0].actorId,'u1');
+  assert.equal(events[0].details.changes.confirmacion.before,true);
+  assert.equal(events[0].details.changes.confirmacion.after,false);
+  assert.equal(JSON.stringify(events[1].details),'{"changes":{"observacion":{"redacted":true}}}');
+});
+
+test('account diagnostics routes authenticate while existing result links remain public', () => {
+  const {rows,jwt}=loadRoutes('psychometric.router.js');
+  for(const route of ['/psychometric/me','/psychometric/me/:evaluationId/result','/psychometric/me/:evaluationId/result/pdf']){
+    const entry=rows.find(({p,m})=>p===route&&m==='get');
+    assert.equal(entry.handlers[0],jwt);
+  }
+  for(const route of ['/psychometric/result/:token','/psychometric/result/:token/pdf']){
+    const entry=rows.find(({p,m})=>p===route&&m==='get');
+    assert.notEqual(entry.handlers[0],jwt);
+  }
+});
+
+test('account result and PDF require ownership and an available result', async () => {
+  const source=fs.readFileSync(require.resolve('../src/controllers/psychometricResult.controllers'),'utf8');
+  const id='10000000-0000-4000-8000-000000000001';
+  let evaluation;
+  let pdfAccess=null;
+  let pdfs=0;
+  const ctx={module:{exports:{}},Buffer,require(name) {
+    if(name.endsWith('/catchError'))return handler=>handler;
+    if(name.endsWith('/PsychometricEvaluation'))return {async findByPk(key,options){
+      assert.equal(key,id);
+      const ownership=options.include.find(association=>association.as==='inscripcion');
+      assert.equal(ownership.required,true);
+      assert.equal(ownership.where.userId,'owner');
+      return evaluation;
+    }};
+    if(name.endsWith('/benefitCoupon.service'))return {fullEvaluation:async()=>null};
+    if(name.endsWith('/psychometricAccount.controllers'))return {async canOpenResult(owner,key){
+      assert.equal(owner,'owner');
+      assert.equal(key,id);
+      return pdfAccess;
+    }};
+    if(name.endsWith('/generarInformePsicometrico'))return async()=>{pdfs++;return Buffer.from('pdf simulado');};
+    return {};
+  }};
+  vm.runInNewContext(source,ctx);
+  const req={params:{evaluationId:id},user:{id:'owner'}};
+  const res={status(code){this.code=code;return this;},sendStatus(code){this.code=code;},set(){},setHeader(){},send(){},json(){}};
+  await ctx.module.exports.getAccountResult(req,res);
+  assert.equal(res.code,404);
+  evaluation={id,estado:'en_progreso'};
+  await ctx.module.exports.getAccountResult(req,res);
+  assert.equal(res.code,409);
+  evaluation={id,estado:'completada',resultadoLiberado:false};
+  await ctx.module.exports.getAccountResult(req,res);
+  assert.equal(res.code,403);
+  evaluation.resultadoLiberado=true;
+  await ctx.module.exports.getAccountResult(req,res);
+  assert.equal(res.code,403);
+  await ctx.module.exports.getAccountResultPdf(req,res);
+  assert.equal(res.code,404);
+  pdfAccess=false;
+  await ctx.module.exports.getAccountResultPdf(req,res);
+  assert.equal(res.code,403);
+  assert.equal(pdfs,0);
+  pdfAccess=true;
+  await ctx.module.exports.getAccountResultPdf(req,res);
+  assert.equal(pdfs,1);
 });

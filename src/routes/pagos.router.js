@@ -115,7 +115,7 @@ pagosRouter
   .delete(verifyJWT, paymentAccess("payments.delete"), remove)
   .put(
     verifyJWT,
-    paymentAccess("payments.update"), paymentUpdateFields,
+    paymentUpdateFields,
     update
   );
 

@@ -219,5 +219,7 @@ router.use(
 
 router.use(require("./mdtImport.router"));
 router.use(require("./userDirectory.router"));
+router.use(require("./certificateRequest.router"));
+router.use(require("./auditLog.router"));
 
 module.exports = router;

@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const db = require('../utils/connection');
+const {recordAudit} = require('../services/auditLog.service');
 const verify = require('../utils/verifyJWT');
 const {isSuperAdmin} = require('../utils/sessionSecurity');
 const gate = (req,res,next) => isSuperAdmin(req.user) ? next() : res.sendStatus(403);
@@ -34,7 +35,20 @@ async function saveRole(req,res){
   else {const [row]=await query('INSERT INTO roles(code,name,active) VALUES (:code,:name,:active) RETURNING id',{code:'custom:'+require('crypto').randomUUID(),name:name.trim(),active},t);rid=String(row.id);}
   await query('DELETE FROM role_permissions WHERE role_id=:id',{id:rid},t);
   for(const code of permissions)await query('INSERT INTO role_permissions(role_id,permission_code) VALUES (:id,:code)',{id:rid,code},t);
-  await audit(req.user.id,id?'role_update':'role_create',{id:rid,before,after:{name:name.trim(),active,permissions}},t);return rid;
+  const action=id?'role_update':'role_create';
+  const after={name:name.trim(),active,permissions};
+  await audit(req.user.id,action,{id:rid,before,after},t);
+  const previous=(before?.permissions||[]).map(p=>p.permission_code);
+  await recordAudit({module:'roles',entityId:rid,action,actorId:req.user.id,details:{
+   roleName:after.name,
+   changes:{
+    ...(before && before.name!==after.name ? {name:{before:before.name,after:after.name}} : {}),
+    ...(!before || before.active!==after.active ? {active:{before:before?.active??null,after:after.active}} : {}),
+   },
+   granted:permissions.filter(code=>!previous.includes(code)),
+   revoked:previous.filter(code=>!permissions.includes(code)),
+  }},t);
+  return rid;
  });res.json({id:result});
 }
 router.post('/rbac/roles',wrap(saveRole));router.put('/rbac/roles/:id',wrap(saveRole));
@@ -43,12 +57,31 @@ router.put('/rbac/users/:id',wrap(async(req,res)=>{
  if(!uuid.test(id)||!Array.isArray(roles)||roles.length>100||!roles.every(roleId)||new Set(roles).size!==roles.length||!Array.isArray(permissions)||!codes(permissions.map(x=>x?.permission_code))||!permissions.every(x=>typeof x.allowed==='boolean'))throw bad('Asignación inválida');
  await db.transaction(async t=>{
  await query('SELECT pg_advisory_xact_lock(731920261)',{},t);
- const [u]=await query('SELECT id,"cI" FROM users WHERE id=:id FOR UPDATE',{id},t);if(!u)throw bad('Usuario inexistente',404);if(isSuperAdmin(u)||id===req.user.id)throw bad('Cuenta principal protegida',403);
+ const [u]=await query('SELECT id,"cI","firstName","lastName" FROM users WHERE id=:id FOR UPDATE',{id},t);if(!u)throw bad('Usuario inexistente',404);if(isSuperAdmin(u)||id===req.user.id)throw bad('Cuenta principal protegida',403);
  const before={roles:await query('SELECT role_id FROM user_roles WHERE user_id=:id',{id},t),permissions:await query('SELECT permission_code,allowed FROM user_permissions WHERE user_id=:id',{id},t)};
+ const previousRoles=before.roles.map(role=>String(role.role_id));
+ const oldExceptions=new Map(before.permissions.map(p=>[p.permission_code,p.allowed]));
+ const newExceptions=new Map(permissions.map(p=>[p.permission_code,p.allowed]));
+ const exceptions=[...new Set([...oldExceptions.keys(),...newExceptions.keys()])]
+  .filter(code=>oldExceptions.get(code)!==newExceptions.get(code))
+  .map(code=>({code,before:oldExceptions.get(code)??null,after:newExceptions.get(code)??null}));
+ const rolesAdded=roles.filter(role=>!previousRoles.includes(role));
+ const rolesRemoved=previousRoles.filter(role=>!roles.includes(role));
+ if(!rolesAdded.length && !rolesRemoved.length && !exceptions.length)return;
+ const changedRoles=[...rolesAdded,...rolesRemoved];
+ const rolesAtEvent=changedRoles.length?await query(`
+  SELECT r.id::text AS id,r.name,r.active,ARRAY(
+    SELECT permission_code FROM role_permissions WHERE role_id=r.id ORDER BY permission_code
+  ) AS permissions FROM roles r WHERE r.id IN (:changedRoles)`,{changedRoles},t):[];
  await query('DELETE FROM user_roles WHERE user_id=:id',{id},t);await query('DELETE FROM user_permissions WHERE user_id=:id',{id},t);
  for(const role of roles)await query('INSERT INTO user_roles(user_id,role_id) VALUES (:id,:role)',{id,role},t);
  for(const p of permissions)await query('INSERT INTO user_permissions(user_id,permission_code,allowed) VALUES (:id,:code,:allowed)',{id,code:p.permission_code,allowed:p.allowed},t);
  await audit(req.user.id,'user_assignment',{id,before,after:{roles,permissions}},t);
+ await recordAudit({module:'users',entityId:id,action:'user_assignment',actorId:req.user.id,details:{
+  targetName:[u.firstName,u.lastName].filter(Boolean).join(' ').trim() || null,
+  rolesAdded, rolesRemoved, rolesAtEvent,
+  exceptions,
+ }},t);
  });res.json({ok:true});
 }));
 router.get('/rbac/audit',wrap(async(req,res)=>{

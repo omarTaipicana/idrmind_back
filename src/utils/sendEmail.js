@@ -13,8 +13,8 @@ const sendEmail = (options) => new Promise((resolve, reject) => {
         port: 465,                  // o 587 si prefieres TLS
         secure: true,               // true para 465, false para 587
         auth: {
-            user: process.env.EMAIL,      // ej: noreply@idrmind.comno-reply@acadexeduc.com
-            pass: process.env.PASSWORD,   // contraseña del buzón de Hostinger
+            user: process.env.EMAIL,     
+            pass: process.env.PASSWORD,   
         },
         tls: {
             rejectUnauthorized: true,

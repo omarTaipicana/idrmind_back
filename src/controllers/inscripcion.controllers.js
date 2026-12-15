@@ -6,7 +6,7 @@ const Course = require("../models/Course");
 const User = require("../models/User");
 const Empresa = require("../models/Empresa");
 const EmpresaSeccion = require("../models/EmpresaSeccion");
-const { crearUsuarioMoodle, inscribirUsuarioCurso, registrarUsuarioEnCurso, getMoodleCourseId } = require("../utils/moodle");
+const { MoodleRegistrationError, registrarUsuarioEnCurso } = require("../utils/moodle");
 
 
 const sequelizeM = require("../utils/connectionM");
@@ -422,58 +422,39 @@ const create = catchError(async (req, res) => {
   const course = await Course.findByPk(courseId);
   if (!course) return res.status(404).json({ error: "Curso no encontrado" });
 
-  let inscripcion = null;
-  let affiliateInscriptionCreated = false;
-
+  let resultadoMoodle;
   try {
-    // Intentamos crear y matricular usuario en Moodle
-    const resultadoMoodle = await registrarUsuarioEnCurso({
+    resultadoMoodle = await registrarUsuarioEnCurso({
       cedula,
       nombres,
       apellidos,
       email,
       courseShortname: course.sigla,
     });
-
-    if (!resultadoMoodle) {
-      console.error("❌ No se pudo registrar usuario en Moodle. Inscripción local NO creada.");
-
-      return res.status(502).json({
-        message: "No se pudo registrar el usuario en la plataforma académica. Por favor verifica si tu usuario Acadex registra correctamente tu cedula de identidad, contacta a soporte para modificaciones."
-      });
-    }
-    else {
-      console.log(`✅ Usuario ${cedula} inscrito en Moodle curso ${course.nombre}`);
-
-      // Guardamos el ID Moodle en nuestra base local si no lo tiene
-      if (!user.moodleId) {
-        await user.update({ moodleId: resultadoMoodle.usuario.id });
-      }
-
-      // Registramos la inscripción solo si Moodle fue exitoso
-      inscripcion = await Inscripcion.findOne({
-        where: { userId: user.id, courseId },
-      });
-
-      if (!inscripcion) {
-        affiliateInscriptionCreated = true;
-        inscripcion = await Inscripcion.create({
-          aceptacion,
-          curso,
-          courseId,
-          userId: user.id,
-        });
-      }
-    }
   } catch (error) {
-    console.error("Error con Moodle:", error.message);
+    if (!(error instanceof MoodleRegistrationError)) throw error;
+
+    console.error("Error de inscripción en Moodle:", error.code, error.operation);
+    const messages = {
+      MOODLE_AUTH_FAILED: "No pudimos conectar con el aula virtual. Contacta a soporte para completar tu inscripción.",
+      MOODLE_INTEGRATION_UNAVAILABLE: "El aula virtual no está disponible en este momento. Intenta nuevamente más tarde.",
+      MOODLE_COURSE_NOT_FOUND: "El curso aún no está disponible en el aula virtual. Contacta a soporte.",
+      MOODLE_REGISTRATION_FAILED: "El aula virtual no pudo completar tu matrícula. Contacta a soporte para revisar tu inscripción.",
+    };
+    return res.status(502).json({ message: messages[error.code] });
   }
 
-  if (inscripcion && affiliateInscriptionCreated) await require("../services/affiliateCore.service").bindReferral(inscripcion.id, req.body.referralToken);
+  if (String(user.moodleId) !== String(resultadoMoodle.usuario.id)) {
+    await user.update({ moodleId: resultadoMoodle.usuario.id });
+  }
 
-  // URL curso Moodle
-  const courseIdMoodle = getMoodleCourseId(course.sigla);
-  const cursoUrl = `${process.env.MOODLE_URL}/course/view.php?name=${course.sigla}`;
+  let inscripcion = await Inscripcion.findOne({ where: { userId: user.id, courseId } });
+  if (!inscripcion) {
+    inscripcion = await Inscripcion.create({ aceptacion, curso, courseId, userId: user.id });
+    await require("../services/affiliateCore.service").bindReferral(inscripcion.id, req.body.referralToken);
+  }
+
+  const cursoUrl = `${process.env.MOODLE_URL.replace(/\/+$/, "")}/course/view.php?id=${resultadoMoodle.courseId}`;
   // Enviar email
   await sendEmail({
     to: email,

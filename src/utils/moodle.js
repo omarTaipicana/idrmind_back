@@ -1,138 +1,108 @@
 const axios = require("axios");
 const { blockExternal } = require("./environment");
 
-const MOODLE_URL = process.env.MOODLE_URL;
-const MOODLE_TOKEN = process.env.MOODLE_TOKEN;
-
-/**
- * Obtiene usuario por username (cedula)
- */
-async function getMoodleUserByUsername(username) {
-  blockExternal("Moodle API");
-  try {
-    const resp = await axios.get(`${MOODLE_URL}/webservice/rest/server.php`, {
-      params: {
-        wstoken: MOODLE_TOKEN,
-        wsfunction: "core_user_get_users",
-        moodlewsrestformat: "json",
-        criteria: [{ key: "username", value: username }],
-      },
-    });
-    if (resp.data.users && resp.data.users.length > 0) {
-      return resp.data.users[0];
-    }
-    return null;
-  } catch (error) {
-    console.error("Error obteniendo usuario Moodle:", error.response?.data || error.message);
-    return null;
+class MoodleRegistrationError extends Error {
+  constructor(code, operation) {
+    super(code);
+    this.code = code;
+    this.operation = operation;
   }
 }
 
-/**
- * Crea un usuario en Moodle
- */
+async function requestMoodle(operation, method, params) {
+  blockExternal("Moodle API");
+  const { MOODLE_URL, MOODLE_TOKEN } = process.env;
+  if (!MOODLE_URL || !MOODLE_TOKEN) {
+    throw new MoodleRegistrationError("MOODLE_INTEGRATION_UNAVAILABLE", operation);
+  }
+
+  const url = `${MOODLE_URL.replace(/\/+$/, "")}/webservice/rest/server.php`;
+  const fields = { ...params, wstoken: MOODLE_TOKEN, wsfunction: operation, moodlewsrestformat: "json" };
+  let data;
+  try {
+    const response = method === "get"
+      ? await axios.get(url, { params: fields })
+      : await axios.post(url, new URLSearchParams(fields));
+    data = response.data;
+  } catch (error) {
+    const code = error.response?.data?.errorcode === "invalidtoken"
+      ? "MOODLE_AUTH_FAILED"
+      : "MOODLE_INTEGRATION_UNAVAILABLE";
+    throw new MoodleRegistrationError(code, operation);
+  }
+
+  if (data?.errorcode === "invalidtoken") {
+    throw new MoodleRegistrationError("MOODLE_AUTH_FAILED", operation);
+  }
+  if (data?.exception || data?.errorcode) {
+    throw new MoodleRegistrationError("MOODLE_REGISTRATION_FAILED", operation);
+  }
+
+  return data;
+}
+
 async function crearUsuarioMoodle({ cedula, nombres, apellidos, email }) {
-  // Primero revisamos si ya existe
-  let usuario = await getMoodleUserByUsername(cedula);
-  if (usuario) return usuario;
-
-  blockExternal("Moodle API");
-  try {
-    const resp = await axios.post(`${MOODLE_URL}/webservice/rest/server.php`, null, {
-      params: {
-        wstoken: MOODLE_TOKEN,
-        wsfunction: "core_user_create_users",
-        moodlewsrestformat: "json",
-        "users[0][username]": cedula,
-        "users[0][password]": `iDr.${cedula}*`,
-        "users[0][firstname]": nombres,
-        "users[0][lastname]": apellidos,
-        "users[0][email]": email,
-      },
-
-    });
-
-    if (resp.data && resp.data[0] && resp.data[0].id) {
-      return resp.data[0];
-    }
-
-    console.error("Respuesta Moodle inesperada al crear usuario:", resp.data);
-    return null;
-  } catch (error) {
-    console.error("Error creando usuario Moodle:", error.response?.data || error.message);
-    return null;
+  const lookup = "core_user_get_users";
+  const result = await requestMoodle(lookup, "get", {
+    criteria: [{ key: "username", value: cedula }],
+  });
+  if (!Array.isArray(result?.users)) {
+    throw new MoodleRegistrationError("MOODLE_INTEGRATION_UNAVAILABLE", lookup);
   }
+  if (result.users[0]?.id) return result.users[0];
+
+  const operation = "core_user_create_users";
+  const users = await requestMoodle(operation, "post", {
+    "users[0][username]": cedula,
+    "users[0][password]": `iDr.${cedula}*`,
+    "users[0][firstname]": nombres,
+    "users[0][lastname]": apellidos,
+    "users[0][email]": email,
+  });
+  if (!Array.isArray(users) || !users[0]?.id) {
+    throw new MoodleRegistrationError("MOODLE_REGISTRATION_FAILED", operation);
+  }
+  return users[0];
 }
 
-/**
- * Obtiene el ID numérico de un curso por su shortname
- */
 async function getMoodleCourseId(shortname) {
-  blockExternal("Moodle API");
-  try {
-    const resp = await axios.get(`${MOODLE_URL}/webservice/rest/server.php`, {
-      params: {
-        wstoken: MOODLE_TOKEN,
-        wsfunction: "core_course_get_courses_by_field",
-        moodlewsrestformat: "json",
-        field: "shortname",
-        value: shortname,
-      },
-    });
-    if (resp.data.courses && resp.data.courses.length > 0) {
-      return resp.data.courses[0].id;
-    }
-    return null;
-  } catch (error) {
-    console.error("Error obteniendo ID de curso Moodle:", error.response?.data || error.message);
-    return null;
+  const operation = "core_course_get_courses_by_field";
+  const result = await requestMoodle(operation, "get", { field: "shortname", value: shortname });
+  if (!Array.isArray(result?.courses)) {
+    throw new MoodleRegistrationError("MOODLE_INTEGRATION_UNAVAILABLE", operation);
   }
+  if (!result.courses[0]?.id) {
+    throw new MoodleRegistrationError("MOODLE_COURSE_NOT_FOUND", operation);
+  }
+  return result.courses[0].id;
 }
 
-/**
- * Inscribe un usuario en un curso
- */
 async function inscribirUsuarioCurso({ userId, courseShortname }) {
   const courseId = await getMoodleCourseId(courseShortname);
-  if (!courseId) {
-    console.error("Curso Moodle no encontrado para shortname:", courseShortname);
-    return null;
+  const operation = "enrol_manual_enrol_users";
+  const result = await requestMoodle(operation, "post", {
+    "enrolments[0][roleid]": 5,
+    "enrolments[0][userid]": userId,
+    "enrolments[0][courseid]": courseId,
+  });
+  // Moodle returns JSON null for successful manual enrolment.
+  if (result !== null) {
+    throw new MoodleRegistrationError("MOODLE_REGISTRATION_FAILED", operation);
   }
-
-  blockExternal("Moodle API");
-  try {
-    const resp = await axios.post(`${MOODLE_URL}/webservice/rest/server.php`, null, {
-      params: {
-        wstoken: MOODLE_TOKEN,
-        wsfunction: "enrol_manual_enrol_users",
-        moodlewsrestformat: "json",
-        "enrolments[0][roleid]": 5, // estudiante
-        "enrolments[0][userid]": userId,
-        "enrolments[0][courseid]": courseId,
-      },
-    });
-    return resp.data;
-  } catch (error) {
-    console.error("Error inscribiendo usuario en Moodle:", error.response?.data || error.message);
-    return null;
-  }
+  return courseId;
 }
 
-/**
- * Función completa: crea usuario y lo inscribe en curso
- */
-async function registrarUsuarioEnCurso({ cedula, nombres, apellidos, email, courseShortname }) {
-  const usuario = await crearUsuarioMoodle({ cedula, nombres, apellidos, email });
-  if (!usuario) {
-    console.error("No se pudo crear o encontrar el usuario en Moodle");
-    return null;
-  }
-
-  const inscripcion = await inscribirUsuarioCurso({ userId: usuario.id, courseShortname });
-  return { usuario, inscripcion };
+async function registrarUsuarioEnCurso(details) {
+  const usuario = await crearUsuarioMoodle(details);
+  const courseId = await inscribirUsuarioCurso({
+    userId: usuario.id,
+    courseShortname: details.courseShortname,
+  });
+  return { usuario, courseId };
 }
 
 module.exports = {
+  MoodleRegistrationError,
   crearUsuarioMoodle,
   inscribirUsuarioCurso,
   registrarUsuarioEnCurso,

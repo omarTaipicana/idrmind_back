@@ -163,6 +163,7 @@ async function requestFromMoodle(req, res) {
     if (pg?.code) {
       console.error('Error PostgreSQL al resolver solicitud de certificado:', {
         code: pg.code,
+        ...(pg.code === '42601' ? {message: pg.message, position: pg.position} : {}),
         schema: pg.schema,
         table: pg.table,
         column: pg.column,

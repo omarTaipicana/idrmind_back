@@ -35,6 +35,25 @@ const getHoraEC = (date) => {
 
 
 const getAll = catchError(async (req, res) => {
+  if (req.query.suggestions === "1") {
+    const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+    if (search.length < 3 || search.length > 120) return res.json([]);
+
+    const [users] = await sequelize.query(`
+      SELECT u."firstName", u."lastName", u."cI"
+      FROM users u
+      WHERE nullif(u."cI", '') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM inscripcions i WHERE i."userId" = u.id)
+        AND (
+          strpos(lower(coalesce(u."firstName", '') || ' ' || coalesce(u."lastName", '')), lower(:search)) > 0
+          OR strpos(u."cI", :search) > 0
+        )
+      ORDER BY u."lastName", u."firstName", u.id
+      LIMIT 10
+    `, { replacements: { search } });
+    return res.json(users.map(user => ({ user })));
+  }
+
   const results = await Inscripcion.findAll({
     include: [
       {

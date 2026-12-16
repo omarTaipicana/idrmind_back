@@ -139,6 +139,36 @@ async function resolveRequest(enrollment, request) {
   });
 }
 
+function certificatePaymentEmail(paymentUrl, typeLabel) {
+  const href = paymentUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return {
+    subject: 'iDr.Mind | Registra el pago de tu certificado',
+    text: `Tu solicitud de certificado ${typeLabel} fue aprobada. Abre el enlace personal para consultar el importe y adjuntar tu comprobante de transferencia. El enlace vence en 24 horas.\n\n${paymentUrl}`,
+    html: `
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef3f8;font-family:Arial,sans-serif;color:#203247;">
+  <tr><td align="center" style="padding:24px 12px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dae4ee;border-radius:14px;">
+      <tr><td align="center" style="padding:24px;border-bottom:3px solid #1b527a;">
+        <img src="https://res.cloudinary.com/dfq3tzlki/image/upload/v1760413741/1_qvykyo.png" width="160" alt="iDr.Mind" style="display:block;max-width:100%;height:auto;">
+      </td></tr>
+      <tr><td style="padding:28px;">
+        <h1 style="font-size:24px;line-height:1.3;color:#123654;margin:0 0 16px;">Tu solicitud de certificado fue aprobada</h1>
+        <p style="font-size:16px;line-height:1.6;margin:0 0 18px;">Ya puedes registrar el pago de tu certificado <strong>${typeLabel}</strong> por transferencia bancaria.</p>
+        <p style="font-size:15px;line-height:1.6;margin:0 0 24px;">Abre tu enlace personal para consultar el importe, ver los datos bancarios y adjuntar el comprobante.</p>
+        <table role="presentation" cellspacing="0" cellpadding="0">
+          <tr><td bgcolor="#174578" style="border-radius:8px;">
+            <a href="${href}" style="display:inline-block;padding:14px 22px;color:#fff;font-size:16px;font-weight:bold;text-decoration:none;">Registrar pago por transferencia</a>
+          </td></tr>
+        </table>
+        <p style="font-size:14px;line-height:1.6;color:#415974;background:#eff6fb;padding:12px 14px;border-radius:8px;margin:24px 0 0;">El enlace es personal y vence en <strong>24 horas</strong>. El comprobante se enviará a revisión.</p>
+      </td></tr>
+      <tr><td align="center" style="background:#f5f8fb;padding:16px;color:#4c6177;font-size:13px;">iDr.Mind · Certificación</td></tr>
+    </table>
+  </td></tr>
+</table>`,
+  };
+}
+
 async function requestFromMoodle(req, res) {
   const assertion = req.body;
   if (!verifyAssertion(assertion, process.env.CERTIFICATE_MOODLE_SECRET)) return res.sendStatus(401);
@@ -179,8 +209,7 @@ async function requestFromMoodle(req, res) {
   try {
     const email = await sendEmail({
       to:enrollment.email,
-      subject:'iDr.Mind | Pago de tu certificado',
-      text:`Tu solicitud fue aprobada. Abre este enlace personal para registrar el pago del certificado. El enlace vence en 24 horas.\n\n${frontend.href}`,
+      ...certificatePaymentEmail(frontend.href, types[assertion.type].label),
     });
     return res.json(email.simulated ? {status:'simulated', paymentUrl:frontend.href} : {status:'emailed'});
   } catch {

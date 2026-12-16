@@ -72,7 +72,7 @@ async function findEnrollment(userId, courseId) {
 
 async function certificateStatus(id, type, transaction) {
   const [certificate] = await q(`SELECT url FROM certificados
-    WHERE "inscripcionId"=:id AND (tipo=:type OR (tipo IS NULL AND :type='cert_emp'))
+    WHERE "inscripcionId" = :id AND (tipo = :type OR (tipo IS NULL AND :type = 'cert_emp'))
     ORDER BY "createdAt" DESC LIMIT 1`, {id, type}, transaction);
   if (certificate?.url) {
     const base = process.env.PUBLIC_API_URL || process.env.API_URL || 'http://localhost:8081';

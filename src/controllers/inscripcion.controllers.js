@@ -456,10 +456,12 @@ const create = catchError(async (req, res) => {
 
   const cursoUrl = `${process.env.MOODLE_URL.replace(/\/+$/, "")}/course/view.php?id=${resultadoMoodle.courseId}`;
   // Enviar email
-  await sendEmail({
-    to: email,
-    subject: "Inscripción confirmada - iDr.Mind",
-    html: `
+  let emailSent = false;
+  try {
+    await sendEmail({
+      to: email,
+      subject: "Inscripción confirmada - iDr.Mind",
+      html: `
   <div style="font-family: Arial, sans-serif; background-color: #f4f6f8; padding: 20px; color: #333;">
     <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.1); overflow: hidden;">
       
@@ -551,15 +553,25 @@ const create = catchError(async (req, res) => {
       
     </div>
   </div>
-  `,
-  });
+    `,
+    });
+    emailSent = true;
+  } catch (error) {
+    const smtpError = error.error ?? error;
+    console.error("Error enviando la confirmación de inscripción:", {
+      inscriptionId: inscripcion.id,
+      code: smtpError.code,
+      responseCode: smtpError.responseCode,
+    });
+  }
+
 
 
 
   const io = req.app.get("io");
   if (io) io.emit("inscripcionCreada");
 
-  return res.status(201).json({ inscripcion, user, course });
+  return res.status(201).json({ inscripcion, user, course, emailSent });
 });
 
 

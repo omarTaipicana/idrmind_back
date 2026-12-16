@@ -15,7 +15,7 @@ function load(file, dependencies) {
   return module.exports;
 }
 
-async function simulate(responses) {
+async function simulate(responses, { smtpFails = false } = {}) {
   const operations = [];
   const writes = [];
   const reply = (op) => {
@@ -35,6 +35,7 @@ async function simulate(responses) {
     "../utils/sendEmail": async ({ html }) => {
       assert.match(html, /course\/view.php\?id=42/);
       writes.push("email");
+      if (smtpFails) throw { error: { code: "EAUTH", responseCode: 535 } };
     },
     sequelize: { Op: {} },
     "../models/Inscripcion": {
@@ -83,4 +84,16 @@ test("successful Moodle enrolment updates the link and confirms the inscription"
     enrol_manual_enrol_users: null,
   });
   assert.deepEqual(result.writes, ["moodleId=21", "inscription", "referral", "email"]);
+});
+
+test("SMTP rejection leaves the saved inscription confirmed with an email warning", async () => {
+  const result = await simulate({
+    core_user_get_users: { users: [{ id: 21 }] },
+    core_course_get_courses_by_field: { courses: [{ id: 42 }] },
+    enrol_manual_enrol_users: null,
+  }, { smtpFails: true });
+  assert.deepEqual(result.writes, ["moodleId=21", "inscription", "referral", "email"]);
+  assert.equal(result.res.code, 201);
+  assert.equal(result.res.body.inscripcion.id, 7);
+  assert.equal(result.res.body.emailSent, false);
 });

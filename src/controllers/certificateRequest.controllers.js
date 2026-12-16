@@ -205,6 +205,8 @@ async function requestFromMoodle(req, res) {
   }
   if (!result.token) return res.json(result);
   const frontend = new URL(process.env.FRONTEND_URL || process.env.FRONT_URL || 'http://localhost:5173');
+  // Request a fresh HTML document even if an existing tab has an older SPA loaded.
+  frontend.searchParams.set('entradaCertificado', randomUUID());
   frontend.hash = '/pago-certificado/' + result.token;
   try {
     const email = await sendEmail({

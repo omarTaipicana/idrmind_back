@@ -113,7 +113,10 @@ async function resolveRequest(enrollment, request) {
           {course:enrollment.course_id}, transaction),
         activityRule(db, transaction),
       ]);
-      if (!rule || !activity) return {status:'unconfigured'};
+      const hasRequirements = rule &&
+        [rule.min_grade, rule.min_class_minutes, rule.min_zoom_minutes]
+          .some(minimum => minimum != null);
+      if (!hasRequirements || !activity) return {status:'unconfigured'};
       const metrics = await readMetrics(moodle, request.userId, request.courseId, activity.idle_minutes);
       const evidence = evaluateRequirements(rule, metrics || {});
       if (evidence.status !== 'eligible') return evidence;
@@ -152,7 +155,23 @@ async function requestFromMoodle(req, res) {
   }
   if (moodle.disabled) return res.json({status:'unavailable'});
   if (!enrollment) return res.json({status:'unlinked'});
-  const result = await resolveRequest(enrollment, assertion);
+  let result;
+  try {
+    result = await resolveRequest(enrollment, assertion);
+  } catch (error) {
+    const pg = error.parent ?? error.original;
+    if (pg?.code) {
+      console.error('Error PostgreSQL al resolver solicitud de certificado:', {
+        code: pg.code,
+        schema: pg.schema,
+        table: pg.table,
+        column: pg.column,
+        constraint: pg.constraint,
+        courseId: assertion.courseId,
+      });
+    }
+    throw error;
+  }
   if (!result.token) return res.json(result);
   const frontend = new URL(process.env.FRONTEND_URL || process.env.FRONT_URL || 'http://localhost:5173');
   frontend.hash = '/pago-certificado/' + result.token;

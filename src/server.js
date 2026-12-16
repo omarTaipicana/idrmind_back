@@ -8,7 +8,6 @@ const app = require("./app"); // tu Express app
 const { allowedOrigins } = require("./utils/securityOrigins");
 const sequelize = require("./utils/connection");
 const sequelizeM = require("./utils/connectionM");
-const startContificoCron = require("./jobs/contifico.cron");
 
 
 const PORT = process.env.PORT || 8081;
@@ -62,7 +61,11 @@ const main = async () => {
     server.listen(PORT, isLocal() ? "127.0.0.1" : "0.0.0.0", () => {
       console.log(`Server running on port ${PORT}`);
       if (!isLocal()) {
-        startContificoCron();
+        if (process.env.CONTIFICO_CRON_ENABLED === "true") {
+          require("./jobs/contifico.cron")();
+        } else {
+          console.log("Cron Contífico desactivado");
+        }
         require("./jobs/affiliate.cron")();
       }
 

@@ -251,12 +251,10 @@ const getAll = catchError(async (req, res) => {
 
 
 
-    // --- 5. Diccionario curso.sigla → nombre
+    // --- 5. Catálogo para identificar cursos y diagnósticos
     const allCourses = await Course.findAll({ raw: true });
-    const courseMap = {};
-    allCourses.forEach((c) => {
-      if (c && c.sigla) courseMap[String(c.sigla)] = c.nombre;
-    });
+    const coursesById = new Map(allCourses.map((course) => [String(course.id), course]));
+    const coursesByCode = new Map(allCourses.map((course) => [String(course.sigla), course]));
 
     // --- 6. Inscripciones + pagos + certificados
     const [inscripcionesData, pagosData, certificadosData] = await Promise.all([
@@ -318,6 +316,18 @@ const getAll = catchError(async (req, res) => {
 
       const coursesWithData = userInscripciones
         .map((insc) => {
+          const course = coursesById.get(String(insc.courseId)) || coursesByCode.get(String(insc.curso));
+          if (course?.tipo === "test_psicotecnico") {
+            const pagos = (pagosMap[String(insc.id)] || []).filter((pago) => pago.tipoPago === "test_psicometrico");
+            return {
+              ...insc,
+              fullname: course.nombre,
+              tipo: course.tipo,
+              pagado: pagos.some((pago) => pago.verificado === true),
+              pagos,
+            };
+          }
+
           const enrolData =
             moodleUser && enrolMap[String(moodleUser.id)]?.[String(insc.curso)]
               ? enrolMap[String(moodleUser.id)][String(insc.curso)]
@@ -376,7 +386,8 @@ const getAll = catchError(async (req, res) => {
 
           return {
             curso: insc.curso,
-            fullname: courseMap[insc.curso] || insc.curso,
+            fullname: course?.nombre || insc.curso,
+            tipo: "curso",
             moodleAvailable: !sequelizeM.disabled,
             matriculado: !!enrolData,
             acces: !!(moodleUser?.lastaccess && moodleUser.lastaccess !== 0),
@@ -395,6 +406,14 @@ const getAll = catchError(async (req, res) => {
           };
         })
         .filter((courseItem) => {
+          if (courseItem.tipo === "test_psicotecnico") {
+            if ([notaFinal, matriculado, acces, certificado].some((value) => value === "true" || value === "false")) return false;
+            if (curso && String(courseItem.curso) !== String(curso)) return false;
+            if (pagos === "true") return courseItem.pagado;
+            if (pagos === "false") return !courseItem.pagado;
+            return true;
+          }
+
           // --- filtro Nota Final
           if (notaFinal === "true") {
             const nf = courseItem.grades?.["Nota Final"];

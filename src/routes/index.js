@@ -19,7 +19,6 @@ const certificadoRouter = require("./certificado.router");
 
 const userMRouter = require("./userm.router");
 
-const institutoRouter = require("./instituto.routes");
 
 const reporteRouter = require(
   "./reporteCertificados.router"
@@ -123,9 +122,6 @@ router.use(
   userMRouter
 );
 
-router.use(
-  institutoRouter
-);
 
 router.use(
   reporteRouter

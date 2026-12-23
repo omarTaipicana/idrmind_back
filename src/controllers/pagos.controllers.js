@@ -523,44 +523,22 @@ const getAll = catchError(async (req, res) => {
      BÚSQUEDA DE USUARIO
   ========================================================= */
 
-  const userWhere =
-    busqueda
-      ? {
-        [Op.or]: [
-          {
-            grado: {
-              [Op.iLike]:
-                `%${busqueda}%`,
-            },
-          },
-
-          {
-            firstName: {
-              [Op.iLike]:
-                `%${busqueda}%`,
-            },
-          },
-
-          {
-            lastName: {
-              [Op.iLike]:
-                `%${busqueda}%`,
-            },
-          },
-
-          {
-            cI: {
-              [Op.iLike]:
-                `%${busqueda}%`,
-            },
-          },
-        ],
-      }
-      : undefined;
-
-  /* =========================================================
-     CONSULTAR PAGOS
-  ========================================================= */
+  if (typeof busqueda === "string" && busqueda.trim()) {
+    const term = busqueda.trim();
+    const pattern = `%${term}%`;
+    pagosWhere[Op.or] = [
+      ...["grado", "firstName", "lastName", "cI"].map(field => ({
+        [`$inscripcion.user.${field}$`]: { [Op.iLike]: pattern },
+      })),
+      Sequelize.where(Sequelize.fn("concat_ws", " ",
+        Sequelize.col("inscripcion.user.firstName"), Sequelize.col("inscripcion.user.lastName")
+      ), { [Op.iLike]: pattern }),
+      { idDeposito: { [Op.iLike]: pattern } },
+    ];
+    if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(term)) {
+      pagosWhere[Op.or].push({ id: term });
+    }
+  }
 
   let results =
     await Pagos.findAll({
@@ -628,6 +606,7 @@ const getAll = catchError(async (req, res) => {
           ],
 
           include: [
+            { model: Course, required: false, attributes: ["nombre"] },
             {
               model:
                 User,
@@ -644,9 +623,6 @@ const getAll = catchError(async (req, res) => {
                 "email",
               ],
 
-              where:
-                userWhere ||
-                undefined,
             },
           ],
         },

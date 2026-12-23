@@ -144,13 +144,13 @@ exports.close=wrap(async(req,res)=>{const created=await F.closeMonth(req.body.mo
 exports.invoice=wrap(async(req,res)=>res.json(await F.invoice(req.params.id,req.body,req.user.id)));
 exports.payout=wrap(async(req,res)=>res.json(await F.payoutAction(req.params.id,req.params.action,req.body,req.user.id)));
 exports.refundList=wrap(async(req,res)=>{
- const rows=await C.query(`SELECT p.id,p.curso,p."tipoPago",p."valorDepositado",p.iva,p.verificado,p."createdAt",u."firstName",u."lastName",u."cI",
+ const rows=await C.query(`SELECT p.id,p.curso,co.nombre AS "cursoNombre",p."tipoPago",p."valorDepositado",p.iva,p.verificado,p."createdAt",u."firstName",u."lastName",u."cI",
  COALESCE(SUM(r.amount_cents) FILTER(WHERE r.status='realizada'),0) AS refunded_cents,
  COALESCE(SUM(r.amount_cents) FILTER(WHERE r.status IN ('solicitada','aprobada')),0) AS reserved_cents
- FROM pagos p JOIN inscripcions i ON i.id=p."inscripcionId" JOIN users u ON u.id=i."userId" LEFT JOIN payment_refunds r ON r.payment_id=p.id
- WHERE p.verificado=true AND (p.curso ILIKE :q OR u."cI" ILIKE :q OR u."firstName" ILIKE :q OR u."lastName" ILIKE :q)
- GROUP BY p.id,u.id ORDER BY p."createdAt" DESC LIMIT 100`,{q:'%'+String(req.query.q||'').slice(0,100)+'%'});
- const refunds=await C.query(`SELECT r.*,p.curso,u."firstName",u."lastName" FROM payment_refunds r JOIN pagos p ON p.id=r.payment_id JOIN inscripcions i ON i.id=p."inscripcionId" JOIN users u ON u.id=i."userId" ORDER BY r.created_at DESC LIMIT 500`);
+ FROM pagos p JOIN inscripcions i ON i.id=p."inscripcionId" JOIN users u ON u.id=i."userId" LEFT JOIN courses co ON co.id=i."courseId" LEFT JOIN payment_refunds r ON r.payment_id=p.id
+ WHERE p.verificado=true AND (p.curso ILIKE :q OR co.nombre ILIKE :q OR u."cI" ILIKE :q OR u."firstName" ILIKE :q OR u."lastName" ILIKE :q)
+ GROUP BY p.id,u.id,co.nombre ORDER BY p."createdAt" DESC LIMIT 100`,{q:'%'+String(req.query.q||'').slice(0,100)+'%'});
+ const refunds=await C.query(`SELECT r.*,p.curso,co.nombre AS "cursoNombre",u."firstName",u."lastName" FROM payment_refunds r JOIN pagos p ON p.id=r.payment_id JOIN inscripcions i ON i.id=p."inscripcionId" JOIN users u ON u.id=i."userId" LEFT JOIN courses co ON co.id=i."courseId" ORDER BY r.created_at DESC LIMIT 500`);
  res.json({payments:rows,refunds});
 });
 exports.requestRefund=wrap(async(req,res)=>res.status(201).json(await F.requestRefund(req.params.id,req.body,req.user.id)));

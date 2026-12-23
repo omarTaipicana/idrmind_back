@@ -409,6 +409,7 @@ const getFechaEcuador = (date) => {
 const getAll = catchError(async (req, res) => {
   const {
     curso,
+    tipoPago,
     cert_emp,
     cert_mdt,
     cert_int,
@@ -434,6 +435,12 @@ const getAll = catchError(async (req, res) => {
   ========================================================= */
 
   const pagosWhere = {};
+  if (tipoPago !== undefined) {
+    if (!["curso", "test_psicometrico"].includes(tipoPago)) {
+      return res.status(400).json({ message: "Tipo de pago inválido." });
+    }
+    pagosWhere.tipoPago = tipoPago;
+  }
 
   if (curso) {
     pagosWhere.curso = curso;
@@ -747,7 +754,7 @@ const getAll = catchError(async (req, res) => {
   let moodleUserMap = {};
   let moodleUserIds = [];
 
-  const moodleAvailable = !sequelizeM.disabled;
+  const moodleAvailable = tipoPago !== "test_psicometrico" && !sequelizeM.disabled;
   if (moodleAvailable && emails.length) {
     const [
       moodleUsersRes,

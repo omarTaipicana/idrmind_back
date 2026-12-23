@@ -68,6 +68,11 @@ const User = sequelize.define("user", {
     allowNull: true,
     defaultValue: false,
   },
+  twoFactorEnabled: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
   contificoPersonaId: {
     type: DataTypes.STRING,
     allowNull: true,

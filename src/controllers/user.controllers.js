@@ -12,9 +12,8 @@ const Pagos = require("../models/Pagos");
 const Certificado = require("../models/Certificado");
 const PsychometricEvaluation = require("../models/PsychometricEvaluation");
 const sequelize = require("../utils/connection");
-const UserSession = require("../models/UserSession");
 const { activityRule, defaultIdleMinutes } = require('../utils/certificateAcademic');
-const { issueToken, validateSession, isSuperAdmin } = require("../utils/sessionSecurity");
+const { validateSession, isSuperAdmin } = require("../utils/sessionSecurity");
 
 // Normaliza URLs de certificados antiguos (rutas relativas) sin modificar registros.
 const normalizeCertificateUrl = (url) => {
@@ -57,7 +56,13 @@ const getAll = catchError(async (req, res) => {
       page = 1,
       limit = 15,
       ordenFecha = "desc",
+      tipoInscripcion,
     } = req.query;
+
+    if (tipoInscripcion !== undefined && !["curso", "test_psicotecnico"].includes(tipoInscripcion)) {
+      return res.status(400).json({ message: "Tipo de inscripción inválido." });
+    }
+    const testOnly = tipoInscripcion === "test_psicotecnico";
 
     // --- 1. Usuarios locales
     const users = await User.findAll({ raw: true, attributes: { exclude: ["password"] } });
@@ -71,7 +76,7 @@ const getAll = catchError(async (req, res) => {
       });
     }
 
-    const emails = users
+    const emails = testOnly ? [] : users
       .map((u) => (u.email || "").toLowerCase())
       .filter(Boolean);
 
@@ -263,7 +268,7 @@ const getAll = catchError(async (req, res) => {
         raw: true,
         where: { confirmacion: true }, // 👈 solo pagos confirmados
       }),
-      Certificado.findAll({ raw: true }),
+      testOnly ? [] : Certificado.findAll({ raw: true }),
     ]);
 
     const inscMap = {};
@@ -286,7 +291,7 @@ const getAll = catchError(async (req, res) => {
 
 
     // --- 7. Filtros
-    const hasCourseFilters = [
+    const hasCourseFilters = Boolean(tipoInscripcion) || [
       notaFinal,
       matriculado,
       acces,
@@ -315,6 +320,11 @@ const getAll = catchError(async (req, res) => {
         continue;
 
       const coursesWithData = userInscripciones
+        .filter(insc => {
+          if (!tipoInscripcion) return true;
+          const course = coursesById.get(String(insc.courseId)) || coursesByCode.get(String(insc.curso));
+          return (course?.tipo || "curso") === tipoInscripcion;
+        })
         .map((insc) => {
           const course = coursesById.get(String(insc.courseId)) || coursesByCode.get(String(insc.curso));
           if (course?.tipo === "test_psicotecnico") {
@@ -407,8 +417,8 @@ const getAll = catchError(async (req, res) => {
         })
         .filter((courseItem) => {
           if (courseItem.tipo === "test_psicotecnico") {
-            if ([notaFinal, matriculado, acces, certificado].some((value) => value === "true" || value === "false")) return false;
-            if (curso && String(courseItem.curso) !== String(curso)) return false;
+            if (!testOnly && [notaFinal, matriculado, acces, certificado].some((value) => value === "true" || value === "false")) return false;
+            if (!testOnly && curso && String(courseItem.curso) !== String(curso)) return false;
             if (pagos === "true") return courseItem.pagado;
             if (pagos === "false") return !courseItem.pagado;
             return true;
@@ -1036,9 +1046,17 @@ const login = catchError(async (req, res) => {
       .status(401)
       .json({ message: "El usuario no ha verificado su correo electrónico" });
 
-  const session = await UserSession.create({ userId: user.id, lastActivityAt: new Date() });
-  const token = issueToken(user, session);
-  return res.json({ token, isSuperAdmin: isSuperAdmin(user) });
+  const security = require("../services/emailChallenge.service");
+  const result = await sequelize.transaction(async transaction => {
+    const current = await User.findByPk(user.id, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!current?.isVerified || current.password !== user.password) {
+      return security.invalid(401, "Credenciales incorrectas");
+    }
+    return security.afterLogin(current, transaction);
+  });
+  const response = await security.deliver(result);
+  res.set("Cache-Control", "no-store");
+  return response.status ? res.status(response.status).json({ message: response.message }) : res.json(response);
 });
 
 const verifyCode = catchError(async (req, res) => {

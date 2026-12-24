@@ -26,6 +26,7 @@ const PsychometricAccessToken = require(
 );
 
 const sendEmail = require("../utils/sendEmail");
+const { requestLocale, assessmentAccessEmail } = require("../utils/requestEmailLocale");
 
 const FRONTEND_URL =
   process.env.FRONTEND_URL ||
@@ -618,210 +619,19 @@ const createEvaluationAccess = async ({
    ENVIAR CORREO
 ========================================================= */
 
-const sendPsychometricAccessEmail =
-  async ({
-    user,
-    course,
-    evaluation,
-    token,
-    expiresAt,
-  }) => {
-    /*
-     * HashRouter:
-     * /#/test-psicotecnico/:token
-     */
-    const link =
-      `${FRONTEND_URL}/#/test-psicotecnico/${token}`;
-
-    const expirationDate =
-      expiresAt.toLocaleString(
-        "es-EC",
-        {
-          timeZone:
-            "America/Guayaquil",
-
-          dateStyle:
-            "long",
-
-          timeStyle:
-            "short",
-        }
-      );
-
-    await sendEmail({
-      to:
-        user.email,
-
-      subject:
-        "Acceso al Test Psicotécnico - iDr.Mind",
-
-      html: `
-        <div style="
-          margin:0;
-          padding:30px 15px;
-          background:#f1f5f9;
-          font-family:Arial,sans-serif;
-          color:#101828;
-        ">
-          <div style="
-            max-width:640px;
-            margin:0 auto;
-            background:#ffffff;
-            border-radius:18px;
-            overflow:hidden;
-            box-shadow:0 18px 45px rgba(7,27,63,.16);
-          ">
-            <div
-              style="
-                padding:28px;
-                text-align:center;
-
-                background-color:#071b3f !important;
-                background:#071b3f;
-                background-image:linear-gradient(
-                  135deg,
-                  #071b3f 0%,
-                  #173a8a 100%
-                );
-              "
-            >
-              <img
-                src="https://res.cloudinary.com/dfq3tzlki/image/upload/v1760413741/1_qvykyo.png"
-                alt="iDr.Mind"
-                width="165"
-                style="
-                  display:block;
-                  width:165px;
-                  max-width:100%;
-                  height:auto;
-                  margin:0 auto;
-                  border:0;
-                "
-              />
-            </div>
-
-            <div style="padding:34px;">
-              <h1 style="
-                margin:0 0 18px;
-                color:#071b3f;
-                font-size:27px;
-              ">
-                Hola ${user.firstName || ""}
-                ${user.lastName || ""}
-              </h1>
-
-              <p style="
-                font-size:16px;
-                line-height:1.7;
-                color:#475467;
-              ">
-                Tu registro para
-                <strong>
-                  ${course.nombre}
-                </strong>
-                se completó correctamente.
-              </p>
-
-              <p style="
-                font-size:16px;
-                line-height:1.7;
-                color:#475467;
-              ">
-                Lee cuidadosamente las instrucciones,
-                responde con sinceridad y procura
-                completar todas las secciones del test.
-              </p>
-
-              <div style="
-                margin:26px 0;
-                padding:18px;
-                border-radius:12px;
-                background:#eef6ff;
-                border-left:5px solid #28a7e8;
-              ">
-                <p style="
-                  margin:0;
-                  color:#344054;
-                  line-height:1.6;
-                ">
-                  Evaluación número:
-                  <strong>
-                    ${evaluation.numeroEvaluacion}
-                  </strong>
-                </p>
-
-                <p style="
-                  margin:6px 0 0;
-                  color:#344054;
-                  line-height:1.6;
-                ">
-                  Enlace válido hasta:
-                  <strong>
-                    ${expirationDate}
-                  </strong>
-                </p>
-              </div>
-
-              <div style="
-                text-align:center;
-                margin:30px 0;
-              ">
-                <a
-                  href="${link}"
-                  target="_blank"
-                  style="
-                    display:inline-block;
-                    padding:15px 30px;
-
-                    background-color:#173a8a !important;
-                    background:#173a8a !important;
-
-                    color:#ffffff !important;
-                    -webkit-text-fill-color:#ffffff !important;
-
-                    text-decoration:none !important;
-                    font-family:Arial,Helvetica,sans-serif;
-                    font-size:16px;
-                    font-weight:700;
-                    line-height:20px;
-
-                    border:1px solid #173a8a;
-                    border-radius:12px;
-                  "
-                >
-                  Iniciar test psicotécnico
-                </a>
-              </div>
-
-              <p style="
-                font-size:14px;
-                color:#667085;
-                line-height:1.6;
-              ">
-                Puedes volver a abrir el mismo enlace
-                para continuar mientras se encuentre
-                vigente y la evaluación no haya sido
-                finalizada.
-              </p>
-            </div>
-
-            <div style="
-              padding:18px;
-              background:#f8fafc;
-              text-align:center;
-              color:#98a2b3;
-              font-size:12px;
-            ">
-              © ${new Date().getFullYear()}
-              iDr.Mind. Todos los derechos reservados.
-            </div>
-          </div>
-        </div>
-      `,
-    });
-
-    return link;
-  };
+const sendPsychometricAccessEmail = async ({ user, course, evaluation, token, expiresAt, language }) => {
+  const url = new URL(FRONTEND_URL);
+  url.hash = "/test-psicotecnico/" + encodeURIComponent(token) + "?lang=" + language;
+  const link = url.toString();
+  await sendEmail({
+    to: user.email,
+    ...assessmentAccessEmail({
+      url: link, courseName: course.nombre, number: evaluation.numeroEvaluacion,
+      expiresAt, language,
+    }),
+  });
+  return link;
+};
 
 /* =========================================================
    POST /psychometric/register
@@ -1185,6 +995,7 @@ const registerPsychometric = catchError(
 
             expiresAt:
               responseData.expiresAt,
+            language: requestLocale(req.body.language || req.get("Accept-Language")),
           }
         );
     } catch (emailError) {

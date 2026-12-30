@@ -5354,6 +5354,7 @@ const getPsychometricDashboardOrganizationPdfPreview =
 
       const pdfBuffer =
         await generarInformePsicometricoEmpresa({
+          language: req.query?.lang,
           empresaId,
           filters:
             cleanFilters,

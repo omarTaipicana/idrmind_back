@@ -115,6 +115,15 @@ function complete(purpose) {
 
 router.post("/users/google/login/challenge", challenge("login"));
 router.post("/users/google/login", complete("login"));
+router.get("/users/google/status", verifyJWT, async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const linked = await GoogleIdentity.count({ where: { userId: req.user.id } });
+    return res.json({ linked: linked > 0 });
+  } catch (error) {
+    return next(error);
+  }
+});
 router.post("/users/google/link/challenge", verifyJWT, challenge("link"));
 router.post("/users/google/link", verifyJWT, complete("link"));
 module.exports = router;

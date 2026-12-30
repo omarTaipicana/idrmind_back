@@ -2162,6 +2162,7 @@ const resultPdfHandler = (account) =>
         pdfBuffer =
           await generarInformePsicometrico(
             {
+              language: req.query?.lang,
               evaluationId,
             }
           );
@@ -2265,6 +2266,7 @@ const getPsychometricResultPdfAdmin =
         pdfBuffer =
           await generarInformePsicometrico(
             {
+              language: req.query?.lang,
               evaluationId,
             }
           );
@@ -2362,6 +2364,7 @@ const previewPsychometricResultPdf =
         pdfBuffer =
           await generarInformePsicometrico(
             {
+              language: req.query?.lang,
               evaluationId:
                 String(
                   evaluationId

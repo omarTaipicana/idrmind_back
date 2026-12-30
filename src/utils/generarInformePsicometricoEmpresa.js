@@ -1,3 +1,4 @@
+const { withReportLocale, reportText, formatLocale } = require("./psychometricReportLocale");
 const {
   PDFDocument,
   StandardFonts,
@@ -399,8 +400,7 @@ const formatDate = (
   }
 
   try {
-    return new Intl.DateTimeFormat(
-      "es-EC",
+    return new Intl.DateTimeFormat(formatLocale(),
       {
         timeZone:
           "America/Guayaquil",
@@ -432,7 +432,7 @@ const wrapText = ({
 }) => {
   const safe =
     normalizeText(
-      text,
+      reportText(text),
       ""
     );
 
@@ -562,13 +562,13 @@ const truncateText = ({
 }) => {
   const safe =
     normalizeText(
-      text,
+      reportText(text),
       ""
     );
 
   if (
     font.widthOfTextAtSize(
-      safe,
+      reportText(safe),
       size
     ) <=
     maxWidth
@@ -583,7 +583,7 @@ const truncateText = ({
     current.length >
       1 &&
     font.widthOfTextAtSize(
-      `${current}...`,
+      reportText(`${current}...`),
       size
     ) >
       maxWidth
@@ -2105,7 +2105,7 @@ const drawCorporatePageHeader = ({
     );
   } else {
     page.drawText(
-      "iDr.Mind.",
+      reportText("iDr.Mind."),
       {
         x:
           MARGIN,
@@ -2132,7 +2132,7 @@ const drawCorporatePageHeader = ({
     354;
 
   page.drawText(
-    BRAND.city,
+    reportText(BRAND.city),
     {
       x:
         contactX,
@@ -2150,7 +2150,7 @@ const drawCorporatePageHeader = ({
   );
 
   page.drawText(
-    BRAND.phone,
+    reportText(BRAND.phone),
     {
       x:
         contactX,
@@ -2168,7 +2168,7 @@ const drawCorporatePageHeader = ({
   );
 
   page.drawText(
-    BRAND.email,
+    reportText(BRAND.email),
     {
       x:
         contactX,
@@ -2186,7 +2186,7 @@ const drawCorporatePageHeader = ({
   );
 
   page.drawText(
-    BRAND.website,
+    reportText(BRAND.website),
     {
       x:
         contactX,
@@ -2275,9 +2275,9 @@ const drawCorporatePageHeader = ({
    * Título de la página.
    */
   page.drawText(
-    normalizeText(
+    reportText(normalizeText(
       title
-    ),
+    )),
     {
       x:
         MARGIN,
@@ -2347,7 +2347,7 @@ const drawFooter = ({
   });
 
   page.drawText(
-    `iDr.Mind - Informe empresarial Proyecto Pensar`,
+    reportText(`iDr.Mind - Informe empresarial Proyecto Pensar`),
     {
       x:
         MARGIN,
@@ -2365,13 +2365,13 @@ const drawFooter = ({
     `Página ${pageNumber}`;
 
   page.drawText(
-    pageText,
+    reportText(pageText),
     {
       x:
         PAGE_WIDTH -
         MARGIN -
         regularFont.widthOfTextAtSize(
-          pageText,
+          reportText(pageText),
           7
         ),
       y: 19,
@@ -2468,7 +2468,7 @@ const drawKpi = ({
     );
 
   page.drawText(
-    valueText,
+    reportText(valueText),
     {
       x:
         x +
@@ -2493,7 +2493,7 @@ const drawKpi = ({
     detail
   ) {
     page.drawText(
-      truncateText({
+      reportText(truncateText({
         text:
           detail,
         font:
@@ -2503,7 +2503,7 @@ const drawKpi = ({
         maxWidth:
           width -
           24,
-      }),
+      })),
       {
         x:
           x +
@@ -2628,9 +2628,9 @@ const drawHorizontalBarChart = ({
   });
 
   page.drawText(
-    normalizeText(
+    reportText(normalizeText(
       title
-    ),
+    )),
     {
       x:
         x +
@@ -2658,7 +2658,7 @@ const drawHorizontalBarChart = ({
     !rows.length
   ) {
     page.drawText(
-      "Sin datos disponibles.",
+      reportText("Sin datos disponibles."),
       {
         x:
           x +
@@ -2771,17 +2771,17 @@ const drawHorizontalBarChart = ({
          const parts = String(label).match(/^(.*?)\s*\(([^)]+)\)$/);
          const main = parts ? parts[1] : String(label);
          const range = parts ? parts[2] : "";
-         page.drawText(truncateText({ text: main, font: regularFont, size: 6.5, maxWidth: resolvedLabelWidth - 7 }), {
+         page.drawText(reportText(truncateText({ text: main, font: regularFont, size: 6.5, maxWidth: resolvedLabelWidth - 7 })), {
            x: x + 13, y: rowY + 3, font: regularFont, size: 6.5, color: COLORS.textSoft,
          });
-         if (range) page.drawText(range, {
+         if (range) page.drawText(reportText(range), {
            x: x + 13, y: rowY - 6, font: boldFont, size: 6.2, color: COLORS.blue,
          });
        } else {
 
 
       page.drawText(
-        truncateText({
+        reportText(truncateText({
           text:
             label,
           font:
@@ -2791,7 +2791,7 @@ const drawHorizontalBarChart = ({
           maxWidth:
             resolvedLabelWidth -
             8,
-        }),
+        })),
         {
           x:
             x +
@@ -2864,7 +2864,7 @@ const drawHorizontalBarChart = ({
 
       const valueTextWidth =
         boldFont.widthOfTextAtSize(
-          valueText,
+          reportText(valueText),
           valueSize
         );
 
@@ -2883,7 +2883,7 @@ const drawHorizontalBarChart = ({
         );
 
       page.drawText(
-        valueText,
+        reportText(valueText),
         {
           x:
             Math.max(
@@ -3005,9 +3005,9 @@ const drawInsightCard = ({
   });
 
   page.drawText(
-    normalizeText(
+    reportText(normalizeText(
       title
-    ),
+    )),
     {
       x:
         x +
@@ -3076,7 +3076,7 @@ const drawFilterSummary = ({
     !active.length
   ) {
     page.drawText(
-      "Alcance: todos los resultados completados de la empresa.",
+      reportText("Alcance: todos los resultados completados de la empresa."),
       {
         x,
         y,
@@ -3128,7 +3128,7 @@ const drawFilterSummary = ({
   };
 
   page.drawText(
-    "Filtros aplicados:",
+    reportText("Filtros aplicados:"),
     {
       x,
       y,
@@ -3220,7 +3220,7 @@ const drawInterpretationClosingPage = ({
   });
 
   page.drawText(
-    "SIGUIENTE PASO",
+    reportText("SIGUIENTE PASO"),
     {
       x:
         MARGIN +
@@ -3300,7 +3300,7 @@ const drawInterpretationClosingPage = ({
   });
 
   page.drawText(
-    "AGENDA TU CITA DE INTERPRETACIÓN",
+    reportText("AGENDA TU CITA DE INTERPRETACIÓN"),
     {
       x:
         MARGIN +
@@ -3317,7 +3317,7 @@ const drawInterpretationClosingPage = ({
   );
 
   page.drawText(
-    BRAND.phone,
+    reportText(BRAND.phone),
     {
       x:
         MARGIN +
@@ -3334,7 +3334,7 @@ const drawInterpretationClosingPage = ({
   );
 
   page.drawText(
-    BRAND.email,
+    reportText(BRAND.email),
     {
       x:
         MARGIN +
@@ -3351,7 +3351,7 @@ const drawInterpretationClosingPage = ({
   );
 
   page.drawText(
-    BRAND.website,
+    reportText(BRAND.website),
     {
       x:
         PAGE_WIDTH -
@@ -3476,7 +3476,7 @@ const drawParticipantsTablePages = ({
         header
       ) => {
         page.drawText(
-          header.label,
+          reportText(header.label),
           {
             x:
               header.x,
@@ -3622,7 +3622,7 @@ const drawParticipantsTablePages = ({
             cell
           ) => {
             page.drawText(
-              truncateText({
+              reportText(truncateText({
                 text:
                   cell.text,
                 font:
@@ -3632,7 +3632,7 @@ const drawParticipantsTablePages = ({
                 maxWidth:
                   cell.width -
                   5,
-              }),
+              })),
               {
                 x:
                   cell.x,
@@ -3846,7 +3846,7 @@ const generarInformePsicometricoEmpresa =
       });
 
       page.drawText(
-        "INFORME EMPRESARIAL",
+        reportText("INFORME EMPRESARIAL"),
         {
           x:
             58,
@@ -3862,7 +3862,7 @@ const generarInformePsicometricoEmpresa =
       );
 
       page.drawText(
-        "PROYECTO PENSAR",
+        reportText("PROYECTO PENSAR"),
         {
           x:
             58,
@@ -3931,7 +3931,7 @@ const generarInformePsicometricoEmpresa =
       }
 
       page.drawText(
-        `${analytics.total} resultados incluidos`,
+        reportText(`${analytics.total} resultados incluidos`),
         {
           x:
             58,
@@ -3960,9 +3960,9 @@ const generarInformePsicometricoEmpresa =
       });
 
       page.drawText(
-        `Fecha de generación: ${formatDate(
+        reportText(`Fecha de generación: ${formatDate(
           generatedAt
-        )}`,
+        )}`),
         {
           x:
             58,
@@ -3978,7 +3978,7 @@ const generarInformePsicometricoEmpresa =
       );
 
       page.drawText(
-        "Documento de análisis organizacional",
+        reportText("Documento de análisis organizacional"),
         {
           x:
             58,
@@ -3994,7 +3994,7 @@ const generarInformePsicometricoEmpresa =
       );
 
       page.drawText(
-        `${BRAND.website} | ${BRAND.city}`,
+        reportText(`${BRAND.website} | ${BRAND.city}`),
         {
           x:
             58,
@@ -4250,7 +4250,7 @@ const generarInformePsicometricoEmpresa =
         );
 
       page.drawText(
-        "LECTURA EJECUTIVA",
+        reportText("LECTURA EJECUTIVA"),
         {
           x:
             MARGIN,
@@ -4632,7 +4632,7 @@ const generarInformePsicometricoEmpresa =
       });
 
       page.drawText(
-        "LECTURA ORGANIZACIONAL",
+        reportText("LECTURA ORGANIZACIONAL"),
         {
           x:
             MARGIN +
@@ -4738,10 +4738,10 @@ const generarInformePsicometricoEmpresa =
           });
 
           page.drawText(
-            String(
+            reportText(String(
               index +
               1
-            ),
+            )),
             {
               x:
                 MARGIN +
@@ -4759,9 +4759,9 @@ const generarInformePsicometricoEmpresa =
           );
 
           page.drawText(
-            normalizeText(
+            reportText(normalizeText(
               insight.title
-            ),
+            )),
             {
               x:
                 MARGIN +
@@ -4893,10 +4893,11 @@ const generarInformePsicometricoEmpresa =
        METADATA
     ===================================================== */
 
+    pdfDoc.setLanguage(formatLocale());
     pdfDoc.setTitle(
-      `Informe empresarial Proyecto Pensar - ${normalizeText(
+      reportText(`Informe empresarial Proyecto Pensar - ${normalizeText(
         companyName
-      )}`
+      )}`)
     );
 
     pdfDoc.setAuthor(
@@ -4904,7 +4905,7 @@ const generarInformePsicometricoEmpresa =
     );
 
     pdfDoc.setSubject(
-      "Informe empresarial de resultados psicométricos Proyecto Pensar"
+      reportText("Informe empresarial de resultados psicométricos Proyecto Pensar")
     );
 
     pdfDoc.setCreator(
@@ -4923,5 +4924,4 @@ const generarInformePsicometricoEmpresa =
     );
   };
 
-module.exports =
-  generarInformePsicometricoEmpresa;
+module.exports = options => withReportLocale(options.language, () => generarInformePsicometricoEmpresa(options));

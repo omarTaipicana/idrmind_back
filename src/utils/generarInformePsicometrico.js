@@ -1,3 +1,4 @@
+const { withReportLocale, reportText, formatLocale } = require("./psychometricReportLocale");
 const {
   PDFDocument,
   StandardFonts,
@@ -315,8 +316,7 @@ const formatDate = (
   }
 
   try {
-    return new Intl.DateTimeFormat(
-      "es-EC",
+    return new Intl.DateTimeFormat(formatLocale(),
       {
         timeZone:
           "America/Guayaquil",
@@ -373,7 +373,7 @@ const wrapText = ({
 }) => {
   const safe =
     normalizeText(
-      text,
+      reportText(text),
       ""
     );
 
@@ -471,10 +471,10 @@ const drawWrappedText = ({
     const line of lines
   ) {
     page.drawText(
-      normalizeText(
+      reportText(normalizeText(
         line,
         ""
-      ),
+      )),
       {
         x,
         y: currentY,
@@ -501,18 +501,18 @@ const drawCenteredText = ({
 }) => {
   const safe =
     normalizeText(
-      text,
+      reportText(text),
       ""
     );
 
   const width =
     font.widthOfTextAtSize(
-      safe,
+      reportText(safe),
       size
     );
 
   page.drawText(
-    safe,
+    reportText(safe),
     {
       x:
         (
@@ -1162,7 +1162,7 @@ const drawCorporateHeader = ({
     });
   } else {
     page.drawText(
-      "iDr.Mind.",
+      reportText("iDr.Mind."),
       {
         x: 42,
         y: 793,
@@ -1181,7 +1181,7 @@ const drawCorporateHeader = ({
   const contactX = 350;
 
   page.drawText(
-    BRAND.city,
+    reportText(BRAND.city),
     {
       x: contactX,
       y: 808,
@@ -1197,7 +1197,7 @@ const drawCorporateHeader = ({
   );
 
   page.drawText(
-    BRAND.phone,
+    reportText(BRAND.phone),
     {
       x: contactX,
       y: 794,
@@ -1213,7 +1213,7 @@ const drawCorporateHeader = ({
   );
 
   page.drawText(
-    BRAND.email,
+    reportText(BRAND.email),
     {
       x: contactX,
       y: 780,
@@ -1229,7 +1229,7 @@ const drawCorporateHeader = ({
   );
 
   page.drawText(
-    BRAND.website,
+    reportText(BRAND.website),
     {
       x: contactX,
       y: 766,
@@ -1350,7 +1350,7 @@ const drawFooter = ({
   });
 
   page.drawText(
-    "iDr.Mind. - Informe confidencial de resultados",
+    reportText("iDr.Mind. - Informe confidencial de resultados"),
     {
       x: MARGIN,
       y: 18,
@@ -1366,7 +1366,7 @@ const drawFooter = ({
   );
 
   page.drawText(
-    `Página ${number}`,
+    reportText(`Página ${number}`),
     {
       x: 510,
       y: 18,
@@ -1394,10 +1394,10 @@ const drawSectionTitle = ({
   boldFont,
 }) => {
   page.drawText(
-    normalizeText(
+    reportText(normalizeText(
       kicker,
       ""
-    ),
+    )),
     {
       x: 52,
       y,
@@ -1413,10 +1413,10 @@ const drawSectionTitle = ({
   );
 
   page.drawText(
-    normalizeText(
+    reportText(normalizeText(
       title,
       ""
-    ),
+    )),
     {
       x: 52,
       y:
@@ -1501,12 +1501,12 @@ const drawChip = ({
 
   const textWidth =
     boldFont.widthOfTextAtSize(
-      safe,
+      reportText(safe),
       size
     );
 
   page.drawText(
-    safe,
+    reportText(safe),
     {
       x:
         x +
@@ -1573,10 +1573,10 @@ const drawDiagnosticItem = ({
   });
 
   page.drawText(
-    normalizeText(
+    reportText(normalizeText(
       title,
       ""
-    ),
+    )),
     {
       x:
         x + 15,
@@ -1714,7 +1714,7 @@ const drawPercentageBar = ({
   });
 
   page.drawText(
-    label,
+    reportText(label),
     {
       x:
         x + 27,
@@ -1739,12 +1739,12 @@ const drawPercentageBar = ({
 
   const percentWidth =
     boldFont.widthOfTextAtSize(
-      percentText,
+      reportText(percentText),
       7.5
     );
 
   page.drawText(
-    percentText,
+    reportText(percentText),
     {
       x:
         x +
@@ -1877,7 +1877,7 @@ const drawBrainCard = ({
     });
 
     page.drawText(
-      "DOMINANTE",
+      reportText("DOMINANTE"),
       {
         x:
           x +
@@ -1994,12 +1994,12 @@ const drawCenteredTextInBox = ({
 
   const textWidth =
     font.widthOfTextAtSize(
-      safe,
+      reportText(safe),
       size
     );
 
   page.drawText(
-    safe,
+    reportText(safe),
     {
       x:
         x +
@@ -2193,10 +2193,10 @@ const drawMultilineList = ({
       i++
     ) {
       page.drawText(
-        normalizeText(
+        reportText(normalizeText(
           lines[i],
           ""
-        ),
+        )),
         {
           x: textX,
           y: currentY,
@@ -3469,7 +3469,7 @@ const generarInformePsicometrico =
       =============================================== */
 
       page.drawText(
-        "PARTICIPANTE",
+        reportText("PARTICIPANTE"),
         {
           x: 68,
           y: 307,
@@ -3533,7 +3533,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "EVALUACIÓN",
+        reportText("EVALUACIÓN"),
         {
           x: 90,
           y: 210,
@@ -3549,10 +3549,10 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        `N. ${normalizeText(
+        reportText(`N. ${normalizeText(
           evaluation
             ?.numeroEvaluacion
-        )}`,
+        )}`),
         {
           x: 90,
           y: 188,
@@ -3568,7 +3568,7 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        "FECHA",
+        reportText("FECHA"),
         {
           x: 235,
           y: 210,
@@ -3611,7 +3611,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "ESTADO",
+        reportText("ESTADO"),
         {
           x: 438,
           y: 210,
@@ -3627,7 +3627,7 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        "FINALIZADO",
+        reportText("FINALIZADO"),
         {
           x: 438,
           y: 188,
@@ -4120,7 +4120,7 @@ const generarInformePsicometrico =
       =============================================== */
 
       page.drawText(
-        "DESCRIPCIÓN",
+        reportText("DESCRIPCIÓN"),
         {
           x: 275,
           y: 590,
@@ -4184,7 +4184,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "FORMA DE PENSAR",
+        reportText("FORMA DE PENSAR"),
         {
           x: 72,
           y: 315,
@@ -4397,7 +4397,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "COLOR DOMINANTE",
+        reportText("COLOR DOMINANTE"),
         {
           x: 344,
           y: 555,
@@ -4463,7 +4463,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "TIPO DE COMUNICACIÓN",
+        reportText("TIPO DE COMUNICACIÓN"),
         {
           x: 344,
           y: 447,
@@ -4507,7 +4507,7 @@ const generarInformePsicometrico =
       =============================================== */
 
       page.drawText(
-        "INTERPRETACIÓN",
+        reportText("INTERPRETACIÓN"),
         {
           x: 52,
           y: 260,
@@ -4734,7 +4734,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "RESULTADO",
+        reportText("RESULTADO"),
         {
           x: 72,
           y: 354,
@@ -4774,9 +4774,9 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        `Color asociado: ${normalizeText(
+        reportText(`Color asociado: ${normalizeText(
           headColor
-        )}`,
+        )}`),
         {
           x: 72,
           y: 301,
@@ -4796,7 +4796,7 @@ const generarInformePsicometrico =
       =============================================== */
 
       page.drawText(
-        "INTERPRETACIÓN",
+        reportText("INTERPRETACIÓN"),
         {
           x: 52,
           y: 245,
@@ -5011,7 +5011,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "CLASIFICACIÓN",
+        reportText("CLASIFICACIÓN"),
         {
           x: 290,
           y: 550,
@@ -5078,7 +5078,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "LECTURA DEL RESULTADO",
+        reportText("LECTURA DEL RESULTADO"),
         {
           x: 80,
           y: 298,
@@ -5277,7 +5277,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "CANAL PREDOMINANTE",
+        reportText("CANAL PREDOMINANTE"),
         {
           x: 72,
           y: 358,
@@ -5332,7 +5332,7 @@ const generarInformePsicometrico =
 
       if (learningText) {
         page.drawText(
-          "INTERPRETACIÓN",
+          reportText("INTERPRETACIÓN"),
           {
             x: 52,
             y: 255,
@@ -5600,7 +5600,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "ÍNDICE",
+        reportText("ÍNDICE"),
         {
           x: 78,
           y: 347,
@@ -5616,10 +5616,10 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        `${normalizeText(
+        reportText(`${normalizeText(
           persistence
             ?.score
-        )}/4`,
+        )}/4`),
         {
           x: 78,
           y: 300,
@@ -5635,7 +5635,7 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        "RESULTADO FINAL",
+        reportText("RESULTADO FINAL"),
         {
           x: 300,
           y: 347,
@@ -5681,7 +5681,7 @@ const generarInformePsicometrico =
       =============================================== */
 
       page.drawText(
-        "LECTURA DEL INDICADOR",
+        reportText("LECTURA DEL INDICADOR"),
         {
           x: 52,
           y: 215,
@@ -6019,7 +6019,7 @@ const generarInformePsicometrico =
       ===================================================== */
 
       page.drawText(
-        "NIVEL DE PRODUCTIVIDAD PERSONAL",
+        reportText("NIVEL DE PRODUCTIVIDAD PERSONAL"),
         {
           x: 52,
           y: 340,
@@ -6039,7 +6039,7 @@ const generarInformePsicometrico =
       ===================================================== */
 
       page.drawText(
-        `${ippPercentage}%`,
+        reportText(`${ippPercentage}%`),
         {
           x: 505,
           y: 340,
@@ -6267,7 +6267,7 @@ const generarInformePsicometrico =
       ===================================================== */
 
       page.drawText(
-        "IPP",
+        reportText("IPP"),
         {
           x: 74,
           y: 193,
@@ -6453,7 +6453,7 @@ const generarInformePsicometrico =
        */
 
       page.drawText(
-        "TU PERFIL DE PERSONALIDAD",
+        reportText("TU PERFIL DE PERSONALIDAD"),
         {
           x: 235,
           y: 548,
@@ -6544,7 +6544,7 @@ const generarInformePsicometrico =
        */
 
       page.drawText(
-        "ANIMAL",
+        reportText("ANIMAL"),
         {
           x: 235,
           y: 470,
@@ -6588,7 +6588,7 @@ const generarInformePsicometrico =
        */
 
       page.drawText(
-        "TIPO DE CEREBRO",
+        reportText("TIPO DE CEREBRO"),
         {
           x: 335,
           y: 470,
@@ -6632,7 +6632,7 @@ const generarInformePsicometrico =
        */
 
       page.drawText(
-        "COMUNICACIÓN",
+        reportText("COMUNICACIÓN"),
         {
           x: 435,
           y: 470,
@@ -6725,7 +6725,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "COLOR DE PENSAMIENTO",
+        reportText("COLOR DE PENSAMIENTO"),
         {
           x: 255,
           y: 422,
@@ -6741,9 +6741,9 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        normalizeText(
+        reportText(normalizeText(
           conclusionHeadColor
-        ),
+        )),
         {
           x: 255,
           y: 407,
@@ -6775,7 +6775,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "COLOR DE COMUNICACIÓN",
+        reportText("COLOR DE COMUNICACIÓN"),
         {
           x: 402,
           y: 422,
@@ -6791,9 +6791,9 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        normalizeText(
+        reportText(normalizeText(
           conclusionChestColor
-        ),
+        )),
         {
           x: 402,
           y: 407,
@@ -6840,7 +6840,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "RASGOS CARACTERÍSTICOS",
+        reportText("RASGOS CARACTERÍSTICOS"),
         {
           x: 75,
           y: 315,
@@ -6960,7 +6960,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "RECURSOS PERSONALES",
+        reportText("RECURSOS PERSONALES"),
         {
           x: 72,
           y: 579,
@@ -6976,7 +6976,7 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        "FORTALEZAS",
+        reportText("FORTALEZAS"),
         {
           x: 72,
           y: 556,
@@ -7054,7 +7054,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "ASPECTOS A OBSERVAR",
+        reportText("ASPECTOS A OBSERVAR"),
         {
           x: 328,
           y: 579,
@@ -7070,7 +7070,7 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        "OPORTUNIDADES DE MEJORA",
+        reportText("OPORTUNIDADES DE MEJORA"),
         {
           x: 328,
           y: 556,
@@ -7165,7 +7165,7 @@ const generarInformePsicometrico =
       });
 
       page.drawText(
-        "DESARROLLO PERSONAL Y PROFESIONAL",
+        reportText("DESARROLLO PERSONAL Y PROFESIONAL"),
         {
           x: 120,
           y: 335,
@@ -7181,7 +7181,7 @@ const generarInformePsicometrico =
       );
 
       page.drawText(
-        "RECOMENDACIONES",
+        reportText("RECOMENDACIONES"),
         {
           x: 120,
           y: 310,
@@ -7257,10 +7257,11 @@ const generarInformePsicometrico =
        METADATA
     ===================================================== */
 
+    pdfDoc.setLanguage(formatLocale());
     pdfDoc.setTitle(
-      `Informe Proyecto Pensar - ${normalizeText(
+      reportText(`Informe Proyecto Pensar - ${normalizeText(
         fullName
-      )}`
+      )}`)
     );
 
     pdfDoc.setAuthor(
@@ -7268,7 +7269,7 @@ const generarInformePsicometrico =
     );
 
     pdfDoc.setSubject(
-      "Informe de resultados Proyecto Pensar"
+      reportText("Informe de resultados Proyecto Pensar")
     );
 
     pdfDoc.setCreator(
@@ -7323,5 +7324,4 @@ const generarInformePsicometrico =
     );
   };
 
-module.exports =
-  generarInformePsicometrico;
+module.exports = options => withReportLocale(options.language, () => generarInformePsicometrico(options));

@@ -2964,6 +2964,7 @@ const getPublicCompanyResultsPdf =
       const pdfBuffer =
         await generarInformePsicometricoEmpresa(
           {
+            language: req.query?.lang,
             empresaId:
               empresa.id,
 
@@ -3075,6 +3076,7 @@ const getCompanyResultsPdfAdmin =
       const pdfBuffer =
         await generarInformePsicometricoEmpresa(
           {
+            language: req.query?.lang,
             empresaId:
               empresa.id,
 

@@ -215,6 +215,7 @@ router.use(
 
 router.use(require("./mdtImport.router"));
 router.use(require("./googleLogin.router"));
+router.use(require("./arkanum.router"));
 router.use(require("./accountSecurity.router"));
 router.use(require("./callFollowups.router"));
 router.use(require("./userDirectory.router"));
